@@ -187,6 +187,10 @@ h4{margin:16px 0 8px;font-size:14px;color:var(--mute);font-weight:600}
 #chargement p{color:var(--mute);font-size:16px}
 .tourne{width:46px;height:46px;border-radius:50%;border:4px solid var(--ligne);border-top-color:var(--vio);margin:0 auto 14px;animation:tourne 1s linear infinite}
 @keyframes tourne{to{transform:rotate(360deg)}}
+.etapes-p{margin:6px 0 10px;padding-left:22px;display:grid;gap:8px;font-size:14.5px}
+.etapes-p small{display:block;color:var(--mute);font-size:13px}
+.op-mini{display:grid;place-items:center;height:40px;border-radius:10px;font-weight:700;font-size:14px}
+.lien-paie{background:none;border:0;color:var(--vio2);text-decoration:underline;padding:6px 0;font-size:14px}
 .guide{display:grid;gap:8px;margin-top:10px}
 .guide details{background:var(--pan2);border-radius:12px;padding:0 12px}
 .guide summary{min-height:48px;display:flex;align-items:center;gap:10px;font-weight:600;cursor:pointer;list-style:none}
@@ -978,7 +982,8 @@ function rendreSoutien(){
     <label>Montant</label><div class="montants">${[50,100,200].map(v => `<button data-m="${v}" aria-pressed="${v === m}">${v} FCFA</button>`).join('')}</div>
     <label>Payer avec</label><div class="ops">${OPS.map(o => `<button data-op="${o.id}" aria-pressed="${o.id === soutien.op}" style="background:${o.fond};color:${o.txt}">${o.nom}</button>`).join('')}</div>
     <div class="recap"><div><span>${esc(a.nom)} reçoit (85 %)</span><b>${fcfa(Math.floor(m*.85))}</b></div><div><span>Toile garde (15 %)</span><b>${fcfa(m - Math.floor(m*.85))}</b></div></div>
-    <p class="etat">Les paiements Mobile Money arrivent bientôt sur Toile (étapes 5 et 6).</p>
+    <p class="etat">Les paiements Mobile Money arrivent bientôt sur Toile.</p>
+    <button class="lien-paie" data-menu="paiements" data-x>Comment se passera le paiement ?</button>
     <div class="ligne"><button class="annuler" data-x>Fermer</button></div>`;
 }
 $('#modal').addEventListener('click', async e => {
@@ -1059,11 +1064,12 @@ const IC = {
 const MENU = [
   ['Explorer', [['carte','La carte'], ['fil','Fil récent'], ['reseau','Mon réseau'], ['profil','Mon profil'], ['classement','Classement']]],
   ['Ensemble', [['messages','Messages'], ['groupes','Groupes'], ['annonces','Petites annonces'], ['defis','Défis']]],
-  ['Gagner', [['portefeuille','Mon portefeuille'], ['fiches','Fiches et tutos'], ['prof','Espace prof'], ['parrainage','Parrainage']]],
+  ['Gagner', [['paiements','Payer et être payé'], ['portefeuille','Mon portefeuille'], ['fiches','Fiches et tutos'], ['prof','Espace prof'], ['parrainage','Parrainage']]],
   ['', [['premium','Toile Premium']]],
   ['Réglages', [['compte','Mon compte'], ['theme','Thème'], ['aide','Comment ça marche ?'], ['sortir','Se déconnecter']]]
 ];
 IC.compte = IC.profil;
+IC.paiements = '<rect x="2" y="6" width="20" height="13" rx="3"/><path d="M2 10h20M6 15h4"/>';
 let menuActif = 'carte';
 const svgI = k => `<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]}</svg>`;
 function rendreMenu(){
@@ -1157,8 +1163,65 @@ const GUIDE = [
     <li>Pourboires sur tes bonnes publications, part de la cagnotte des créateurs, vente de fiches (tu gardes 70 %), défis, parrainage (100 FCFA).</li>
     <li>Paiements par <b>Orange Money, MTN MoMo, Wave ou Moov</b>. Gains bloqués 7 jours, retrait à partir de 1 000 FCFA.</li>
     <li>Moins de 18 ans : l'argent va sur le numéro de ton parent ou tuteur.</li>
-    <li><b>Aucun gain n'est promis</b> : il dépend de l'argent vraiment reçu. Méfie-toi de qui promet plus.</li></ul>`]
+    <li><b>Aucun gain n'est promis</b> : il dépend de l'argent vraiment reçu. Méfie-toi de qui promet plus.</li></ul><button class="gros" data-menu="paiements">Voir la procédure de paiement</button>`]
 ];
+/* =========================================================
+   « PAYER ET ÊTRE PAYÉ » : le mode d'emploi des paiements
+   (Orange Money, MTN MoMo, Wave, Moov Money)
+   ========================================================= */
+const etapesPaie = l => `<ol class="etapes-p">${l.map(([t, d]) => `<li><b>${t}</b>${d ? `<small>${d}</small>` : ''}</li>`).join('')}</ol>`;
+function panneauPaiements(){
+  panneau('Payer et être payé', `
+    <p class="p-meta" style="margin:8px 0 4px"><span class="badge">Bientôt</span> Les paiements seront activés prochainement. Voici exactement comment ils marcheront.</p>
+    <div class="ops" style="margin:10px 0">${OPS.map(o => `<span class="op-mini" style="background:${o.fond};color:${o.txt}">${o.nom}</span>`).join('')}</div>
+    <div class="guide">
+      <details open><summary><span>💳</span>Payer sur Toile</summary>
+        <p class="p-meta" style="margin:0 0 6px">Pour soutenir un créateur, devenir Premium, booster une publication ou acheter une fiche :</p>
+        ${etapesPaie([
+          ['Touche le bouton', '« Soutenir », « Devenir Premium », « Booster » ou « Acheter ».'],
+          ['Choisis le montant', 'Par exemple 50, 100 ou 200 FCFA pour un pourboire.'],
+          ['Choisis ton opérateur', 'Un des 4 gros boutons : Orange Money, MTN MoMo, Wave ou Moov Money. Toile se souvient de ton choix.'],
+          ['Écris ton numéro Mobile Money', 'Celui qui va payer. Il est gardé dans ton téléphone pour la prochaine fois.'],
+          ['Confirme sur ton téléphone', 'Orange, MTN, Moov : un message s\'affiche, tape ton code secret Mobile Money. Wave : l\'appli Wave s\'ouvre, valide le paiement.'],
+          ['C\'est payé ✓', 'Toile valide seulement quand l\'opérateur confirme le paiement. Si tu annules ou s\'il manque de l\'argent, rien n\'est pris.']
+        ])}
+        <div class="recap" style="margin-top:8px">
+          <div><span>Pourboire</span><b>50, 100 ou 200 FCFA</b></div>
+          <div><span>Premium</span><b>500 FCFA / mois</b></div>
+          <div><span>Booster une publication</span><b>100 à 300 FCFA</b></div>
+          <div><span>Fiche ou corrigé</span><b>100 à 5 000 FCFA</b></div>
+        </div>
+      </details>
+      <details><summary><span>💰</span>Être payé</summary>
+        <div class="recap" style="margin:4px 0 8px">
+          <div><span>Pourboire reçu</span><b>tu gardes 85 %</b></div>
+          <div><span>Fiche vendue</span><b>tu gardes 70 %</b></div>
+          <div><span>Cagnotte des créateurs</span><b>40 % de la pub</b></div>
+          <div><span>Ami parrainé et actif</span><b>100 FCFA</b></div>
+          <div><span>Défi gagné</span><b>la prime du défi</b></div>
+        </div>
+        ${etapesPaie([
+          ['L\'argent arrive dans ton portefeuille', 'Menu ☰ → Mon portefeuille. Tu vois chaque gain avec sa date.'],
+          ['Il est bloqué 7 jours', 'Le temps de vérifier qu\'il n\'y a pas de triche (faux comptes, faux j\'aime).'],
+          ['Il devient disponible', 'Dès que tu as au moins 1 000 FCFA disponibles, tu peux retirer.'],
+          ['Tu demandes le retrait', 'Touche « Retirer », choisis l\'opérateur et le numéro.'],
+          ['Toile vérifie et envoie', 'L\'argent arrive sur le Mobile Money choisi. Tu reçois une confirmation.']
+        ])}
+        <p class="p-meta"><b>Moins de 18 ans :</b> le retrait va sur le numéro Mobile Money de ton <b>parent ou tuteur</b>, celui qu'il a validé sur Telegram.</p>
+      </details>
+      <details><summary><span>✅</span>Les conditions</summary><ul>
+        <li>Ton <b>numéro doit être vérifié</b> (menu ☰ → Mon compte → bot Telegram).</li>
+        <li>Moins de 18 ans : ton <b>parent doit avoir donné son accord</b>.</li>
+        <li>Les gains obtenus en trichant (faux comptes, faux j'aime, publications copiées) sont <b>annulés</b>.</li>
+        <li><b>Aucun gain n'est promis</b> : il dépend de l'argent vraiment reçu.</li></ul></details>
+      <details><summary><span>🛡️</span>Payer en sécurité</summary><ul>
+        <li>Ton <b>code secret Mobile Money</b> se tape seulement sur l'écran de ton opérateur. <b>Toile ne te le demandera jamais</b>, ni personne de Toile.</li>
+        <li>Vérifie toujours le <b>montant</b> avant de confirmer.</li>
+        <li>Chaque paiement et chaque retrait apparaît dans ton <b>historique</b>.</li>
+        <li>Un problème ? Menu ☰ → « Comment ça marche ? » → Sécurité, ou signale-le à un modérateur.</li></ul></details>
+    </div>`);
+}
+
 function guide(premiere){
   panneau('Comment ça marche ?', `${premiere ? `<p style="margin:10px 0 4px">👋 <b>Bienvenue sur Toile, ${esc(P[MOI].nom.split(' ')[0])} !</b> Voici l'essentiel en 1 minute.</p>` : ''}
     <div class="guide">${GUIDE.map(([ic, t, corps], i) => `<details ${i === 0 ? 'open' : ''}><summary><span>${ic}</span>${t}</summary>${corps}</details>`).join('')}</div>
@@ -1187,7 +1250,8 @@ async function actionMenu(k){
     case 'messages': bientot('Messages', 'Discuter en privé avec les élèves que tu suis. Ton numéro n\'est jamais montré.', 9); break;
     case 'annonces': bientot('Petites annonces', 'Stages, ventes de matériel, cours de soutien…', 8); break;
     case 'defis': bientot('Défis', 'Des défis sponsorisés avec une prime pour les meilleures publications.', 8); break;
-    case 'portefeuille': bientot('Mon portefeuille', 'Tes gains (pourboires, cagnotte, parrainage), bloqués 7 jours, puis retrait vers Orange Money, MTN, Wave ou Moov à partir de 1 000 FCFA.', 7); break;
+    case 'paiements': panneauPaiements(); break;
+    case 'portefeuille': bientot('Mon portefeuille', 'Tes gains (pourboires, cagnotte, parrainage), bloqués 7 jours, puis retrait vers Orange Money, MTN, Wave ou Moov à partir de 1 000 FCFA.', 7); $('#fiche').insertAdjacentHTML('beforeend', '<button class="gros" data-menu="paiements">Comment se passent les paiements ?</button>'); break;
     case 'fiches': bientot('Fiches et tutos', 'Acheter et vendre des fiches de révision. L\'auteur touche 70 %.', 8); break;
     case 'prof': bientot('Espace prof', 'Les profs vérifiés vendent leurs fiches et corrigés et touchent 70 % de chaque vente.', 8); break;
     case 'premium': bientot('<span style="color:var(--or)">Toile Premium</span>', 'Badge doré, bulle plus grande, pas de publicité : 500 FCFA par mois.', 6); break;
