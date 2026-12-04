@@ -187,6 +187,14 @@ h4{margin:16px 0 8px;font-size:14px;color:var(--mute);font-weight:600}
 #chargement p{color:var(--mute);font-size:16px}
 .tourne{width:46px;height:46px;border-radius:50%;border:4px solid var(--ligne);border-top-color:var(--vio);margin:0 auto 14px;animation:tourne 1s linear infinite}
 @keyframes tourne{to{transform:rotate(360deg)}}
+.guide{display:grid;gap:8px;margin-top:10px}
+.guide details{background:var(--pan2);border-radius:12px;padding:0 12px}
+.guide summary{min-height:48px;display:flex;align-items:center;gap:10px;font-weight:600;cursor:pointer;list-style:none}
+.guide summary::-webkit-details-marker{display:none}
+.guide summary::after{content:"+";margin-left:auto;color:var(--mute);font-size:20px}
+.guide details[open] summary::after{content:"−"}
+.guide summary span{font-size:20px}
+.guide ul{margin:0 0 12px;padding-left:18px;font-size:14.5px;display:grid;gap:6px}
 @media(prefers-reduced-motion:reduce){.direct b,.post.neuf{animation:none}.menu{transition:none}}
 </style>
 </head>
@@ -1053,7 +1061,7 @@ const MENU = [
   ['Ensemble', [['messages','Messages'], ['groupes','Groupes'], ['annonces','Petites annonces'], ['defis','Défis']]],
   ['Gagner', [['portefeuille','Mon portefeuille'], ['fiches','Fiches et tutos'], ['prof','Espace prof'], ['parrainage','Parrainage']]],
   ['', [['premium','Toile Premium']]],
-  ['Réglages', [['compte','Mon compte'], ['theme','Thème'], ['aide','Aide et sécurité'], ['sortir','Se déconnecter']]]
+  ['Réglages', [['compte','Mon compte'], ['theme','Thème'], ['aide','Comment ça marche ?'], ['sortir','Se déconnecter']]]
 ];
 IC.compte = IC.profil;
 let menuActif = 'carte';
@@ -1099,6 +1107,65 @@ function panneauClassement(portee){
       `${p.score} pts`, `data-act="personne" data-id="${p.id}"`)).join('')}</div>`);
 }
 
+/* =========================================================
+   AIDE : « Comment ça marche ? »
+   S'ouvre tout seul à la première visite, puis depuis le menu.
+   ========================================================= */
+const GUIDE = [
+  ['🕸️', 'La carte', `<ul>
+    <li><b style="color:var(--vio2)">Grosses bulles violettes</b> : les élèves (avec leur photo). Ta bulle a un <b style="color:var(--rose)">contour rose en pointillés</b>.</li>
+    <li><b style="color:var(--rose)">Petits points lumineux</b> : les publications. Un point qui « pulse » vient d'arriver.</li>
+    <li><b style="color:var(--vert)">Cercles verts</b> : les sujets (#bac, #menuiserie…). Plus un sujet a de publications, plus il est gros.</li>
+    <li><b style="color:var(--or)">Halo doré</b> : une publication qui a reçu du soutien. <b style="color:var(--or)">Couronne</b> : les 3 meilleurs créateurs du mois.</li>
+    <li>Les <b>fils</b> relient chaque publication à son auteur et à ses sujets : tu vois qui parle de quoi.</li></ul>`],
+  ['👆', 'Se déplacer', `<ul>
+    <li><b>Glisse</b> un doigt pour te déplacer, <b>pince</b> avec deux doigts (ou la molette) pour zoomer.</li>
+    <li>Boutons à droite : <b>+</b> et <b>−</b> pour zoomer, <b>⛶</b> pour tout voir.</li>
+    <li><b>Touche une bulle</b> pour ouvrir sa fiche : profil, publication ou sujet. La croix <b>×</b> la ferme.</li>
+    <li>Zoome fort pour voir les noms sous les bulles.</li></ul>`],
+  ['✍️', 'Publier', `<ul>
+    <li>Écris dans <b>« Quoi de neuf ? »</b> (sous la carte sur téléphone), puis touche <b>Publier</b>.</li>
+    <li>Ajoute des <b style="color:var(--vert)">#sujets</b> collés au mot, sans espace : <i>#bac</i>, <i>#electricite</i>, <i>#revision</i>. Ils deviennent des cercles verts (5 au plus).</li>
+    <li><b>Photo</b> : elle est réduite automatiquement pour économiser ta data.</li>
+    <li>500 caractères au plus, et une publication toutes les 10 secondes (contre le spam).</li>
+    <li>Pour supprimer une de tes publications : touche son point sur la carte, puis « Supprimer ».</li></ul>`],
+  ['❤️', 'Aimer, répondre, suivre', `<ul>
+    <li><b>❤ J'aime</b> : touche le cœur sous une publication (encore une fois pour retirer).</li>
+    <li><b>Répondre</b> : écris ta réponse sous la publication.</li>
+    <li><b>Suivre</b> : ouvre la fiche d'un élève et touche « Suivre ». Il rejoint <b>ton réseau</b>.</li>
+    <li>Les j'aime et réponses reçus te font monter au <b>classement du mois</b> (menu ☰).</li></ul>`],
+  ['🔎', 'Chercher et filtrer', `<ul>
+    <li>Dans la <b>barre de recherche</b>, écris un nom, une école ou un #sujet, puis appuie sur <b>Entrée</b>.</li>
+    <li>Les boutons <b>Personnes</b>, <b>Publications</b>, <b>Sujets</b> cachent ou montrent chaque type de bulle.</li>
+    <li><b>Mon réseau</b> : seulement toi et les élèves que tu suis.</li>
+    <li>Menu ☰ → <b>Groupes</b> : voir les élèves d'un établissement.</li></ul>`],
+  ['⚡', 'En direct', `<ul>
+    <li>Quand quelqu'un publie, aime ou répond, ta carte change <b>toute seule</b>, sans recharger.</li>
+    <li>Le bouton <b>« En direct »</b> (en haut à gauche de la carte) met en pause si ça bouge trop.</li></ul>`],
+  ['👤', 'Mon profil et mon compte', `<ul>
+    <li><b>Ma photo</b> : touche ta bulle (contour rose) → « Ajouter ma photo ».</li>
+    <li>Menu ☰ → <b>Mon compte</b> : vérifier ton numéro avec le <b>bot Telegram</b>, envoyer le lien à ton parent (moins de 18 ans), voir ton code de parrainage.</li>
+    <li><b>Code oublié ?</b> Sur la page de connexion, touche « Code oublié ? » : le bot Telegram confirme ton numéro et tu choisis un nouveau code.</li>
+    <li>Menu ☰ → <b>Thème</b> : sombre ou clair.</li></ul>`],
+  ['🛡️', 'Sécurité', `<ul>
+    <li><b>Ne donne jamais ton code secret</b>, ni ton code Mobile Money. Toile ne te le demandera jamais.</li>
+    <li>Ton <b>numéro de téléphone</b> n'est jamais montré aux autres élèves.</li>
+    <li><b>Signaler</b> : sur un profil ou une publication. Un modérateur vérifie, la personne ne sait pas que c'est toi.</li>
+    <li><b>Bloquer</b> : vous ne verrez plus les publications l'un de l'autre.</li>
+    <li>Respect de tous : pas de harcèlement, pas de contenu choquant, pas de copie du travail des autres.</li></ul>`],
+  ['💰', 'Gagner de l\'argent (bientôt)', `<ul>
+    <li>Pourboires sur tes bonnes publications, part de la cagnotte des créateurs, vente de fiches (tu gardes 70 %), défis, parrainage (100 FCFA).</li>
+    <li>Paiements par <b>Orange Money, MTN MoMo, Wave ou Moov</b>. Gains bloqués 7 jours, retrait à partir de 1 000 FCFA.</li>
+    <li>Moins de 18 ans : l'argent va sur le numéro de ton parent ou tuteur.</li>
+    <li><b>Aucun gain n'est promis</b> : il dépend de l'argent vraiment reçu. Méfie-toi de qui promet plus.</li></ul>`]
+];
+function guide(premiere){
+  panneau('Comment ça marche ?', `${premiere ? `<p style="margin:10px 0 4px">👋 <b>Bienvenue sur Toile, ${esc(P[MOI].nom.split(' ')[0])} !</b> Voici l'essentiel en 1 minute.</p>` : ''}
+    <div class="guide">${GUIDE.map(([ic, t, corps], i) => `<details ${i === 0 ? 'open' : ''}><summary><span>${ic}</span>${t}</summary>${corps}</details>`).join('')}</div>
+    <button class="gros" style="margin-top:12px" data-act="fermer">J'ai compris, voir la carte</button>
+    <p class="p-meta" style="text-align:center">Tu retrouveras cette aide dans le menu ☰ → « Comment ça marche ? ».</p>`);
+}
+
 async function actionMenu(k){
   if (k === 'theme'){ appliquerTheme(C === COUL.sombre ? 'clair' : 'sombre'); rendreMenu(); return; }
   menuActif = k; fermerMenu();
@@ -1131,14 +1198,7 @@ async function actionMenu(k){
         <div class="code">${esc(code)}</div><button class="gros" data-copier="${esc(code)}">Copier mon code</button>
         <p class="p-meta">Les gains de parrainage seront versés à partir de l'étape 7.</p>`); break;
     }
-    case 'aide':
-      panneau('Aide et sécurité', `<div class="liste">${[
-        ['Ne donne jamais ton code secret', 'Ni ton code Mobile Money. Toile ne te le demandera jamais.'],
-        ['Signale ce qui te gêne', 'Sur un profil ou une publication : « Signaler ». Un modérateur vérifie.'],
-        ['Bloque une personne', 'Vous ne verrez plus les publications l\'un de l\'autre.'],
-        ['Pas de gain promis', 'Ce que tu gagnes dépend de l\'argent vraiment reçu. Méfie-toi de qui promet plus.'],
-        ['Moins de 18 ans', 'Tes retraits iront sur le numéro de ton parent ou tuteur, validé sur Telegram.']
-      ].map(([t, d]) => ligne(`<span><b>${t}</b><small>${d}</small></span>`, '')).join('')}</div>`); break;
+    case 'aide': guide(); break;
     case 'compte': location.href = 'index.html#compte'; break;
     case 'sortir': memo.set('compte', ''); await sb.auth.signOut(); location.replace('index.html'); break;
   }
@@ -1173,6 +1233,7 @@ appliquerTheme(memo.get('theme') === 'clair' ? 'clair' : 'sombre');
 if (innerWidth > 820) $('#legende').open = true;
 classement(); rendreFil();
 $('#chargement').hidden = true;
+if (!memo.get('guideVu')){ memo.set('guideVu', '1'); setTimeout(() => guide(true), 600); }   // première visite : l'aide s'ouvre toute seule
 for (let i = 0; i < 300; i++) tick(i*16);     // on laisse la carte se mettre en place avant de l'afficher
 W = zone.clientWidth; H = zone.clientHeight; dpr = Math.min(devicePixelRatio || 1, 2); cv.width = W*dpr; cv.height = H*dpr;
 toutVoir(false);
