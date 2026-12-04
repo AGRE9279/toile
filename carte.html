@@ -1,0 +1,1184 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Toile — la carte</title>
+<meta name="theme-color" content="#0d0a17">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<style>
+/* VOICE : un réseau social de jeunes, vivant mais lisible, phrases courtes.
+   IDEA : une carte de neurones — personnes, publications et sujets reliés par des fils.
+   PICTURE : la carte animée elle-même occupe tout l'écran principal.
+   COLOUR and TYPE : nuit violette (fond), violet = personnes, vert = sujets, rose = publications, doré = argent. Outfit.
+   LAYOUT : carte à gauche + fil à droite ; sur téléphone, carte en haut, fil en dessous. */
+:root{color-scheme:dark;--bg:#0d0a17;--pan:#151025;--pan2:#1d1633;--ligne:#2b2245;--ink:#f1edff;--mute:#a99fca;
+  --vio:#8b5cf6;--vio2:#b79bff;--vert:#34d399;--rose:#f472b6;--or:#fbbf24;
+  --verre:rgba(21,16,37,.88);--bord:#3a2e60;--actif:#4a3c78;--surRose:#2a0b1c;--ko:#ff7b8a;
+  --carte:radial-gradient(ellipse at 50% 45%,#1a1230 0%,#0d0a17 70%);--ombre:rgba(0,0,0,.5)}
+/* Thème clair (choisi avec le bouton soleil / lune, mémorisé dans le téléphone) */
+:root[data-mode=clair]{color-scheme:light;--bg:#f5f2fc;--pan:#ffffff;--pan2:#f0ebfb;--ligne:#e0d8f2;--ink:#1d1433;--mute:#5f5679;
+  --vio:#7c3aed;--vio2:#6d28d9;--vert:#047857;--rose:#db2777;--or:#b45309;
+  --verre:rgba(255,255,255,.92);--bord:#cfc3ee;--actif:#b9a6ec;--surRose:#ffffff;--ko:#be123c;
+  --carte:radial-gradient(ellipse at 50% 45%,#ffffff 0%,#efe9fb 75%);--ombre:rgba(60,30,120,.18)}
+.themebtn{flex:none;width:42px;height:42px;border-radius:50%;border:1px solid var(--ligne);background:var(--bg);display:grid;place-items:center}
+.themebtn svg{width:20px;height:20px}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Outfit,system-ui,sans-serif;display:flex;flex-direction:column;overflow-x:clip}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--vio2);outline-offset:2px}
+/* ----- En-tête : logo, recherche, filtres ----- */
+header{flex:none;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding:10px max(2vw,12px);border-bottom:1px solid var(--ligne);background:var(--pan)}
+.logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:22px;letter-spacing:.2px}
+.logo svg{width:30px;height:30px}
+.cherche{flex:1 1 100px;max-width:340px;position:relative}
+.cherche input{width:100%;height:42px;border-radius:21px;border:1px solid var(--ligne);background:var(--bg);padding:0 14px 0 38px;font-size:16px}
+.cherche svg{position:absolute;left:12px;top:11px;width:20px;height:20px;stroke:var(--mute)}
+.filtres{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.chip{flex:none;height:38px;padding:0 14px;border-radius:19px;border:1px solid var(--ligne);background:transparent;color:var(--mute);display:flex;align-items:center;gap:7px;font-size:15px}
+.chip i{width:10px;height:10px;border-radius:50%;display:block}
+.chip[aria-pressed=true]{background:var(--pan2);color:var(--ink);border-color:var(--actif)}
+/* ----- Zone principale ----- */
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 390px;min-height:0}
+#carte{position:relative;overflow:hidden;min-height:0;background:var(--carte)}
+#carte canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+aside{overflow-y:auto;border-left:1px solid var(--ligne);background:var(--pan);padding:14px}
+.direct{position:absolute;left:12px;top:12px;display:flex;align-items:center;gap:8px;height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--ligne);background:var(--verre);font-size:14px}
+.direct b{width:9px;height:9px;border-radius:50%;background:var(--rose);box-shadow:0 0 0 0 var(--rose);animation:bat 1.6s infinite}
+.direct[aria-pressed=false] b{background:var(--mute);animation:none}
+@keyframes bat{70%{box-shadow:0 0 0 8px rgba(244,114,182,0)}}
+.outils{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:6px}
+.outils button{width:44px;height:44px;border-radius:12px;border:1px solid var(--ligne);background:var(--verre);font-size:20px;display:grid;place-items:center}
+.legende{position:absolute;left:12px;bottom:12px;max-width:250px;background:var(--verre);border:1px solid var(--ligne);border-radius:12px;padding:8px 12px;font-size:13px}
+.legende summary{cursor:pointer;color:var(--mute);min-height:28px;display:flex;align-items:center}
+.legende ul{list-style:none;margin:6px 0 2px;padding:0;display:grid;gap:5px}
+.legende li{display:flex;gap:9px;align-items:center}
+.legende svg{width:22px;height:22px;flex:none}
+.legende small{color:var(--mute);display:block;margin-top:6px}
+/* ----- Fiche (profil / publication / sujet) posée sur la carte ----- */
+#fiche{position:absolute;left:12px;top:58px;width:340px;max-height:calc(100% - 70px);overflow-y:auto;background:var(--pan);border:1px solid var(--bord);border-radius:16px;padding:16px;box-shadow:0 20px 50px var(--ombre)}
+#fiche[hidden]{display:none}
+.f-tete{display:flex;gap:12px;align-items:center}
+.f-tete h3{margin:0;font-size:20px;line-height:1.15}
+.f-tete p{margin:2px 0 0;color:var(--mute);font-size:14px;line-height:1.35}
+.fermer{margin-left:auto;align-self:flex-start;width:40px;height:40px;border-radius:50%;border:0;background:var(--pan2);font-size:20px;flex:none}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:14px 0}
+.stats div{background:var(--pan2);border-radius:10px;padding:8px;text-align:center}
+.stats b{display:block;font-size:17px;white-space:nowrap}
+.stats span{font-size:12px;color:var(--mute)}
+.stats .or b{color:var(--or)}
+.badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.badge{font-size:12px;padding:3px 9px;border-radius:10px;background:rgba(251,191,36,.14);color:var(--or);white-space:nowrap}
+.badge.v{background:rgba(52,211,153,.14);color:var(--vert)}
+.badge.r{background:rgba(244,114,182,.14);color:var(--rose)}
+.gros{width:100%;height:46px;border-radius:12px;border:0;background:var(--vio);color:#fff;font-weight:600;font-size:16px}
+.gros.suivi{background:var(--pan2);color:var(--vio2);border:1px solid var(--actif)}
+.liens-mod{display:flex;gap:16px;justify-content:center;margin:10px 0 4px}
+.liens-mod button{background:none;border:0;color:var(--mute);font-size:13px;text-decoration:underline;min-height:32px}
+h4{margin:16px 0 8px;font-size:14px;color:var(--mute);font-weight:600}
+/* ----- Colonne : quoi de neuf + fil ----- */
+.compose{background:var(--pan2);border:1px solid var(--ligne);border-radius:14px;padding:12px}
+.compose textarea{width:100%;min-height:70px;resize:vertical;border:0;background:transparent;font-size:16px;outline:0}
+.compose .bas{display:flex;align-items:center;gap:8px;margin-top:6px}
+.compose label.photo{display:flex;align-items:center;gap:6px;color:var(--mute);font-size:14px;cursor:pointer;min-height:40px;padding:0 6px}
+.compose label.photo svg{width:20px;height:20px;stroke:var(--vert)}
+.compose input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+.compose .publier{margin-left:auto;height:42px;padding:0 20px;border-radius:21px;border:0;background:var(--rose);color:var(--surRose);font-weight:700}
+.apercu{max-width:120px;border-radius:8px;margin-top:6px;display:block}
+.top{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.top button{flex:1 0 100px;background:var(--pan2);border:1px solid var(--ligne);border-radius:12px;padding:8px;text-align:left;font-size:13px;line-height:1.3}
+.top b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top em{font-style:normal;color:var(--or)}
+.post{border-bottom:1px solid var(--ligne);padding:12px 2px}
+.post.neuf{animation:neuf 1.2s ease-out}
+@keyframes neuf{from{background:rgba(244,114,182,.18)}}
+.p-tete{display:flex;gap:10px;align-items:center}
+.av{width:38px;height:38px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:700;font-size:13px;color:#fff;background:radial-gradient(circle at 35% 30%,#b79bff,#5b2fc7);background-size:cover;background-position:center;border:0;padding:0;box-shadow:0 0 0 2px #8b5cf6}
+.av.prem{box-shadow:0 0 0 2px var(--or)}
+.av.big{width:58px;height:58px;font-size:19px}
+.p-nom{background:none;border:0;padding:0;font-weight:600;text-align:left;font-size:15px}
+.p-meta{font-size:13px;color:var(--mute);line-height:1.3}
+.p-txt{margin:8px 0 6px;font-size:15.5px;overflow-wrap:anywhere}
+.tag{background:none;border:0;padding:0;color:var(--vert);font-size:inherit}
+.p-photo{width:100%;max-height:260px;object-fit:cover;border-radius:10px;margin:4px 0}
+.gain{font-size:12px;color:var(--or);margin:2px 0 4px}
+.actions{display:flex;gap:4px}
+.actions button{flex:1;height:40px;border:0;border-radius:10px;background:transparent;color:var(--mute);display:flex;align-items:center;justify-content:center;gap:6px;font-size:14px}
+.actions button:hover{background:var(--pan2)}
+.actions svg{width:18px;height:18px}
+.actions .aime{color:var(--rose)}
+.actions .soutien{color:var(--or)}
+.reps{margin:6px 0 0 48px;font-size:14px}
+.reps p{margin:4px 0;background:var(--pan2);border-radius:10px;padding:6px 10px}
+.reps form{display:flex;gap:6px;margin-top:6px}
+.reps input{flex:1;height:40px;border-radius:20px;border:1px solid var(--ligne);background:var(--bg);padding:0 12px;font-size:16px}
+.reps form button{height:40px;padding:0 14px;border-radius:20px;border:0;background:var(--vio);color:#fff}
+.demo{font-size:12px;color:var(--mute);margin:10px 0 0}
+/* ----- Fenêtre « Soutenir » ----- */
+#voile{position:fixed;inset:0;background:rgba(5,3,12,.7);display:grid;place-items:center;padding:12px;z-index:20}
+#voile[hidden]{display:none}
+.modal{width:min(420px,100%);max-height:100%;overflow-y:auto;background:var(--pan);border:1px solid var(--bord);border-radius:18px;padding:18px}
+.modal h3{margin:0 0 4px;font-size:21px}
+.montants,.ops{display:grid;gap:8px;margin:8px 0 12px}
+.montants{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ops{grid-template-columns:repeat(2,minmax(0,1fr))}
+.montants button{height:48px;border-radius:12px;border:1px solid var(--ligne);background:var(--pan2);font-weight:600;white-space:nowrap}
+.montants button[aria-pressed=true]{border-color:var(--or);color:var(--or)}
+.ops button{height:58px;border-radius:12px;border:3px solid transparent;font-weight:700;font-size:16px}
+.ops button[aria-pressed=true]{border-color:#fff;transform:scale(1.02)}
+.modal label{font-size:14px;color:var(--mute)}
+.modal input{width:100%;height:46px;border-radius:12px;border:1px solid var(--ligne);background:var(--bg);padding:0 12px;font-size:16px;margin:4px 0 12px}
+.recap{background:var(--pan2);border-radius:12px;padding:10px 12px;font-size:14px}
+.recap div{display:flex;justify-content:space-between;gap:10px}
+.recap b{white-space:nowrap}
+.etat{margin:10px 0 0;font-weight:600;min-height:24px}
+.etat.ok{color:var(--vert)}.etat.ko{color:var(--ko)}
+.modal .ligne{display:flex;gap:8px;margin-top:12px}
+.modal .ligne button{flex:1}
+.annuler{height:46px;border-radius:12px;border:1px solid var(--ligne);background:transparent}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--pan2);border:1px solid var(--actif);padding:10px 16px;border-radius:12px;font-size:15px;z-index:30;max-width:calc(100% - 24px)}
+#toast[hidden]{display:none}
+/* ----- Téléphone ----- */
+@media(max-width:820px){
+  html,body{height:auto}
+  main{display:block}
+  #carte{height:62vh;min-height:380px}
+  aside{border-left:0;border-top:1px solid var(--ligne)}
+  #fiche{left:0;right:0;top:auto;bottom:0;width:auto;max-height:72%;border-radius:18px 18px 0 0}
+  .legende{bottom:auto;top:56px;max-width:210px}
+  .cherche{max-width:none}
+}
+/* ----- Menu déroulant à gauche (tiroir) ----- */
+#voileMenu{position:fixed;inset:0;background:rgba(5,3,12,.55);z-index:24}
+#voileMenu[hidden]{display:none}
+.menu{position:fixed;top:0;left:0;bottom:0;width:min(300px,86vw);background:var(--pan);border-right:1px solid var(--ligne);
+  z-index:25;overflow-y:auto;padding:14px 12px 24px;transform:translateX(-104%);transition:transform .25s ease;box-shadow:10px 0 40px var(--ombre)}
+.menu.ouvert{transform:none}
+.m-tete{display:flex;gap:10px;align-items:center;padding:4px 4px 12px;border-bottom:1px solid var(--ligne)}
+.m-tete b{display:block;font-size:16px}
+.m-tete span{font-size:13px;color:var(--mute)}
+.m-solde{margin:12px 4px 4px;display:flex;justify-content:space-between;align-items:center;background:var(--pan2);border-radius:12px;padding:10px 12px;font-size:14px;border:0;width:calc(100% - 8px)}
+.m-solde b{color:var(--or);font-size:17px;white-space:nowrap}
+.menu h5{margin:14px 8px 4px;font-size:12px;color:var(--mute);font-weight:600}
+.m-item{width:100%;min-height:46px;display:flex;align-items:center;gap:12px;padding:0 10px;border:0;border-radius:10px;background:transparent;text-align:left;font-size:15.5px}
+.m-item:hover,.m-item[aria-current=page]{background:var(--pan2)}
+.m-item svg{width:21px;height:21px;flex:none;stroke:var(--vio2)}
+.m-item .nb{margin-left:auto;background:var(--rose);color:var(--surRose);font-size:12px;font-weight:700;border-radius:10px;padding:1px 8px}
+.m-item .etat-t{margin-left:auto;font-size:13px;color:var(--mute)}
+.m-item.prem{color:var(--or)}.m-item.prem svg{stroke:var(--or)}
+.liste{display:grid;gap:8px;margin-top:10px}
+.ligne-l{display:flex;gap:10px;align-items:center;background:var(--pan2);border-radius:12px;padding:10px 12px;font-size:14.5px;border:0;width:100%;text-align:left}
+.ligne-l .d{margin-left:auto;text-align:right;white-space:nowrap;font-weight:600}
+.ligne-l small{display:block;color:var(--mute);font-size:12.5px}
+.onglets{display:flex;gap:6px;margin-top:10px}
+.onglets button{flex:1;height:40px;border-radius:10px;border:1px solid var(--ligne);background:transparent}
+.onglets button[aria-pressed=true]{background:var(--pan2);border-color:var(--actif)}
+.formu label{display:block;font-size:14px;color:var(--mute);margin-top:10px}
+.formu input,.formu select{width:100%;height:46px;border-radius:12px;border:1px solid var(--ligne);background:var(--bg);padding:0 12px;font-size:16px;margin-top:4px}
+.formu input[type=file]{height:auto;padding:10px}
+.ligne-b{display:flex;gap:8px;margin-top:12px}.ligne-b button{flex:1}
+.ligne-l .d small{display:block;color:var(--mute);font-weight:400}
+.code{font-size:22px;font-weight:700;letter-spacing:1px;text-align:center;background:var(--pan2);border-radius:12px;padding:12px;margin:10px 0}
+#chargement{position:fixed;inset:0;z-index:40;background:var(--bg);display:grid;place-items:center;text-align:center;padding:24px}
+#chargement[hidden]{display:none}
+#chargement p{color:var(--mute);font-size:16px}
+.tourne{width:46px;height:46px;border-radius:50%;border:4px solid var(--ligne);border-top-color:var(--vio);margin:0 auto 14px;animation:tourne 1s linear infinite}
+@keyframes tourne{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.direct b,.post.neuf{animation:none}.menu{transition:none}}
+</style>
+</head>
+<body>
+<!-- Écran d'attente pendant le chargement des données -->
+<div id="chargement"><div><div class="tourne"></div><p>Chargement de la carte…</p></div></div>
+<header>
+  <button class="themebtn" id="menuBtn" type="button" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="menu">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+  </button>
+  <div class="logo">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><g stroke="#6b5a99" stroke-width="1.4"><path d="M9 10 22 8M9 10l3 13M22 8l-10 15M22 8l3 14"/></g><circle cx="9" cy="10" r="5" fill="#8b5cf6"/><circle cx="22" cy="8" r="3.4" fill="#34d399"/><circle cx="12" cy="23" r="2.4" fill="#f472b6"/><circle cx="25" cy="22" r="2.4" fill="#fbbf24"/></svg>
+    Toile
+  </div>
+  <div class="cherche">
+    <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+    <input id="q" type="search" placeholder="Chercher une personne, un #sujet…" aria-label="Rechercher">
+  </div>
+  <button class="themebtn" id="theme" type="button" aria-label="Passer en thème clair"></button>
+  <nav class="filtres" aria-label="Filtres de la carte">
+    <button class="chip" data-f="person" aria-pressed="true"><i style="background:var(--vio)"></i>Personnes</button>
+    <button class="chip" data-f="post" aria-pressed="true"><i style="background:var(--rose)"></i>Publications</button>
+    <button class="chip" data-f="topic" aria-pressed="true"><i style="background:var(--vert)"></i>Sujets</button>
+    <button class="chip" data-f="reseau" aria-pressed="false"><i style="background:var(--or)"></i>Mon réseau</button>
+  </nav>
+</header>
+
+<!-- Menu déroulant à gauche : rempli par le script (fonction rendreMenu) -->
+<div id="voileMenu" hidden></div>
+<nav class="menu" id="menu" aria-label="Menu principal" inert></nav>
+
+<main>
+  <section id="carte" aria-label="Carte des personnes, publications et sujets">
+    <canvas id="cv"></canvas>
+    <button class="direct" id="direct" aria-pressed="true"><b></b><span>En direct</span></button>
+    <div class="outils">
+      <button id="zplus" aria-label="Zoomer">+</button>
+      <button id="zmoins" aria-label="Dézoomer">−</button>
+      <button id="zfit" aria-label="Tout voir"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    </div>
+    <details class="legende" id="legende">
+      <summary>Légende</summary>
+      <ul>
+        <li><svg viewBox="0 0 22 22"><circle cx="11" cy="11" r="9" fill="#8b5cf6"/><circle cx="11" cy="9" r="3.6" fill="#f3e8ff"/><path d="M4.5 18a6.5 6.5 0 0 1 13 0" fill="#f3e8ff"/></svg>Une personne (sa photo)</li>
+        <li><svg viewBox="0 0 22 22"><circle cx="11" cy="11" r="7" fill="#f472b6" opacity=".25"/><circle cx="11" cy="11" r="3.5" fill="#ffe4f3"/></svg>Une publication</li>
+        <li><svg viewBox="0 0 22 22"><circle cx="11" cy="11" r="8.5" fill="rgba(52,211,153,.15)" stroke="#34d399" stroke-width="1.5"/></svg>Un sujet (#électricité…)</li>
+        <li><svg viewBox="0 0 22 22"><circle cx="11" cy="11" r="9" fill="#fbbf24" opacity=".3"/><circle cx="11" cy="11" r="3.5" fill="#ffe4f3" stroke="#fbbf24"/></svg>Publication qui rapporte</li>
+        <li><svg viewBox="0 0 22 22"><path d="M3 16 5 6l4 5 2-6 2 6 4-5 2 10Z" fill="#fbbf24"/></svg>Meilleur créateur du mois</li>
+      </ul>
+      <small>Glisse pour te déplacer, pince ou molette pour zoomer, touche une bulle pour l'ouvrir. La carte montre les 60 publications les plus récentes.</small>
+    </details>
+    <div id="fiche" hidden></div>
+  </section>
+
+  <aside>
+    <form class="compose" id="compose">
+      <textarea id="quoi" placeholder="Quoi de neuf ? Ajoute des #sujets…" aria-label="Quoi de neuf ?" maxlength="500"></textarea>
+      <img id="apercu" class="apercu" alt="" hidden>
+      <div class="bas">
+        <label class="photo"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="12" cy="12" r="3.5"/></svg>Photo<input id="photo" type="file" accept="image/*"></label>
+        <button class="publier" type="submit">Publier</button>
+      </div>
+    </form>
+    <h4>Créateurs du mois</h4>
+    <div class="top" id="top"></div>
+    <h4>Fil récent</h4>
+    <div id="fil"></div>
+  </aside>
+</main>
+
+<div id="voile" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="mtitre" id="modal"></div></div>
+<div id="toast" hidden role="status"></div>
+<script src="supabase-2.49.4.min.js"></script>
+<script src="config.js"></script>
+<script>
+(async () => {
+/* =========================================================
+   TOILE — LA CARTE EN DIRECT (étape 4)
+   Vraies données : les élèves inscrits, leurs publications,
+   leurs j'aime et réponses, mis à jour en temps réel.
+   ========================================================= */
+const $ = s => document.querySelector(s);
+// Échapper le texte tapé par les gens avant de l'afficher (sécurité)
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fcfa = n => Math.round(n).toLocaleString('fr-FR').replace(/[  ]/g,' ') + ' FCFA';
+const initiales = nom => String(nom || '?').split(/[\s'-]+/).filter(Boolean).slice(0,2).map(m => m[0].toUpperCase()).join('');
+function ilya(t){
+  const m = Math.floor((Date.now()-t)/60000);
+  if (m < 1) return "à l'instant";
+  if (m < 60) return 'il y a ' + m + ' min';
+  const h = Math.floor(m/60);
+  return h < 24 ? 'il y a ' + h + ' h' : 'il y a ' + Math.floor(h/24) + ' j';
+}
+const memo = {
+  get(k){ try { return localStorage.getItem('toile.'+k); } catch(e){ return null; } },
+  set(k,v){ try { localStorage.setItem('toile.'+k, v); } catch(e){} }
+};
+let toastT;
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.hidden=false; clearTimeout(toastT); toastT=setTimeout(()=>t.hidden=true, 3200); }
+const NIVEAUX = {college:'Collège', lycee_general:'Lycée général', technique_pro:'Technique ou professionnel', bts:'BTS', universite:'Université', autre:'Élève'};
+// Messages d'erreur de la base -> phrases simples
+function phrase(err){
+  const m = String(err?.message || err || '');
+  if (m.includes('TROP_VITE')) return 'Doucement ! Attends quelques secondes avant de publier encore.';
+  if (m.includes('TROP_PAR_JOUR')) return "Tu as beaucoup publié aujourd'hui. Reviens demain.";
+  if (/fetch|network|Failed/i.test(m)) return 'Pas de connexion Internet. Réessaie.';
+  return 'Ça n\'a pas marché. Réessaie dans un instant.';
+}
+
+/* =========================================================
+   CONNEXION À LA BASE (il faut être connecté)
+   ========================================================= */
+const cfg = window.TOILE_CONFIG;
+if (!window.supabase || !cfg){ $('#chargement p').textContent = 'Impossible de charger Toile. Vérifie ta connexion, puis recharge la page.'; return; }
+const sb = window.supabase.createClient(cfg.url, cfg.cle, { db: { schema: 'toile' } });
+const { data: { session } } = await sb.auth.getSession();
+if (!session){ location.replace('index.html'); return; }
+const MOI = session.user.id;
+
+/* =========================================================
+   LES DONNÉES (chargées depuis la base)
+   ========================================================= */
+const PERS = [], P = {};            // personnes (par identifiant)
+const POSTS = [];                   // publications principales (les réponses sont rangées dedans)
+const suivis = new Set();           // les personnes que JE suis
+const abonnes = {};                 // nombre d'abonnés de chaque personne
+const bloques = new Set();          // les personnes que j'ai bloquées
+const mesJaimes = new Set();        // les publications que j'aime
+const MAX_SUJETS = 5;
+const sujetsDe = txt => [...new Set((String(txt).match(/#[\p{L}\p{N}_]{2,30}/gu) || []).map(s => s.slice(1).toLowerCase()))].slice(0, MAX_SUJETS);
+
+// Une personne de la base -> une bulle
+function personne(r){
+  const et = r.etablissements;
+  const p = P[r.id] || { id: r.id };
+  Object.assign(p, {
+    nom: r.nom, ini: initiales(r.nom), niveau: r.niveau,
+    fil: r.filiere || NIVEAUX[r.niveau] || 'Élève', classe: r.classe || '',
+    etab: et ? et.nom + (et.ville ? ', ' + et.ville : '') : '',
+    role: r.role, verifie: r.verifie,
+    premium: !!(r.premium_jusqua && new Date(r.premium_jusqua) > new Date())
+  });
+  if (r.photo_url !== p.photo){ p.photo = r.photo_url || null; p.img = null;
+    if (p.photo){ const im = new Image(); im.onload = () => { p.img = im; }; im.src = p.photo; } }
+  if (!P[r.id]){ P[r.id] = p; PERS.push(p); }
+  return p;
+}
+// Une publication de la base -> un point
+function publication(r){
+  return { id: r.id, auteur: r.auteur_id, texte: r.texte || '', t: new Date(r.cree_le).getTime(),
+           likes: r.nb_jaime || 0, aime: mesJaimes.has(r.id), tips: r.total_soutien || 0, paye: (r.total_soutien || 0) > 0,
+           boost: !!(r.boost_jusqua && new Date(r.boost_jusqua) > new Date()), photo: r.photo_url || null,
+           reps: [], nbReps: r.nb_reponses || 0, sujets: sujetsDe(r.texte || '') };
+}
+const COLS_PROFIL = 'id, nom, niveau, filiere, classe, photo_url, role, verifie, premium_jusqua, etablissements(nom, ville)';
+const COLS_PUB = 'id, auteur_id, parent_id, texte, photo_url, nb_jaime, nb_reponses, total_soutien, boost_jusqua, statut, cree_le';
+
+async function charger(){
+  const [rP, rM, rJ, rS, rB] = await Promise.all([
+    sb.from('profils').select(COLS_PROFIL).eq('statut', 'actif').order('cree_le', { ascending: false }).limit(400),
+    sb.from('publications').select(COLS_PUB).eq('statut', 'visible').order('cree_le', { ascending: false }).limit(300),
+    sb.from('jaimes').select('publication_id').eq('profil_id', MOI).limit(2000),
+    sb.from('suivis').select('suiveur_id, suivi_id').limit(5000),
+    sb.from('blocages').select('bloque_id')
+  ]);
+  if (rP.error || rM.error) throw (rP.error || rM.error);
+  (rJ.data || []).forEach(j => mesJaimes.add(j.publication_id));
+  (rS.data || []).forEach(s => { abonnes[s.suivi_id] = (abonnes[s.suivi_id] || 0) + 1; if (s.suiveur_id === MOI) suivis.add(s.suivi_id); });
+  (rB.data || []).forEach(b => bloques.add(b.bloque_id));
+  rP.data.forEach(personne);
+  if (!P[MOI]){   // mon profil n'est pas « actif » ? on le lit quand même
+    const { data } = await sb.from('profils').select(COLS_PROFIL).eq('id', MOI).maybeSingle();
+    if (data) personne(data);
+  }
+  const lignes = rM.data.slice().reverse();         // du plus ancien au plus récent
+  const parId = {};
+  lignes.filter(r => !r.parent_id && P[r.auteur_id]).forEach(r => { const p = publication(r); POSTS.push(p); parId[p.id] = p; });
+  lignes.filter(r => r.parent_id).forEach(r => { const p = parId[r.parent_id]; if (p && P[r.auteur_id]) p.reps.push({ id: r.id, a: r.auteur_id, x: r.texte, t: new Date(r.cree_le).getTime() }); });
+}
+try { await charger(); }
+catch(e){ $('#chargement p').innerHTML = 'Impossible de charger la carte.<br>' + esc(phrase(e)) + '<br><button class="gros" style="margin-top:12px;width:auto;padding:0 20px" onclick="location.reload()">Réessayer</button>'; return; }
+if (!P[MOI]){ location.replace('index.html#compte'); return; }
+
+/* =========================================================
+   LE GRAPHE : bulles (noeuds) et fils (liens)
+   ========================================================= */
+const MAX_POSTS = 60;               // limite pour rester fluide sur les petits téléphones
+const nodes = [], links = [], byId = new Map();
+function addNode(n, pres){
+  const a = Math.random()*Math.PI*2, d = pres ? 30+Math.random()*20 : 80+Math.random()*260;
+  n.x = (pres ? pres.x : 0) + Math.cos(a)*d; n.y = (pres ? pres.y : 0) + Math.sin(a)*d;
+  n.vx = n.vy = 0; n.ph = Math.random()*10; n.nb = new Set();
+  nodes.push(n); byId.set(n.id, n); return n;
+}
+function lier(a, b, L, k){ links.push({a, b, L, k}); a.nb.add(b); b.nb.add(a); }
+function retirer(n){
+  nodes.splice(nodes.indexOf(n), 1); byId.delete(n.id);
+  for (let i = links.length-1; i >= 0; i--) if (links[i].a === n || links[i].b === n) links.splice(i, 1);
+  n.nb.forEach(m => { m.nb.delete(n); if (m.type === 'topic' && ![...m.nb].length) retirer(m); });
+}
+function noeudSujet(nom, pres){
+  let n = byId.get('T:'+nom);
+  if (!n) n = addNode({id:'T:'+nom, type:'topic', nom, r:14, q:2.6, m:2}, pres);
+  return n;
+}
+function noeudPersonne(p){
+  return byId.get('P:'+p.id) || addNode({id:'P:'+p.id, type:'person', ref:p, r:p.premium ? 25 : 19, q:3, m:2.5});
+}
+function placerPost(p, neuf){
+  const auteur = noeudPersonne(P[p.auteur]);
+  const n = addNode({id:'M:'+p.id, type:'post', ref:p, r:4.5, q:1, m:1, ne: neuf ? Date.now() : 0}, auteur);
+  lier(n, auteur, 40, .06);
+  p.sujets.forEach(s => lier(n, noeudSujet(s, n), 78, .025));
+  majTailleSujets();
+  // Trop de publications ? on retire la plus ancienne de la carte (elle reste dans le fil)
+  const ps = nodes.filter(x => x.type === 'post');
+  if (ps.length > MAX_POSTS){
+    const vieux = ps.filter(x => !x.ref.paye && !x.ref.boost && x !== sel).sort((a,b) => a.ref.t - b.ref.t)[0];
+    if (vieux) retirer(vieux);
+  }
+}
+function majTailleSujets(){
+  nodes.forEach(n => { if (n.type === 'topic'){ const c = [...n.nb].filter(m => m.type === 'post').length; n.r = 11 + 3*Math.sqrt(c); n.nbPosts = c; } });
+}
+let sel = null, survol = null;
+PERS.forEach(noeudPersonne);
+POSTS.slice(-MAX_POSTS).forEach(p => placerPost(p, false));
+
+/* Classement du mois : score = j'aime + 2 × réponses (30 derniers jours) */
+let top3 = [];
+function classement(){
+  const sc = {}, depuis = Date.now() - 30*864e5;
+  POSTS.forEach(p => { if (p.t > depuis) sc[p.auteur] = (sc[p.auteur]||0) + p.likes + 2*p.reps.length + p.tips/50; });
+  PERS.forEach(p => p.score = Math.round(sc[p.id]||0));
+  top3 = PERS.filter(p => p.score > 0 && !bloques.has(p.id)).sort((a,b) => b.score - a.score).slice(0,3).map(p => p.id);
+}
+
+/* =========================================================
+   SIMULATION DES FORCES (les bulles se repoussent, les fils tirent)
+   ========================================================= */
+const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function tick(t){
+  const N = nodes.length, REP = 400;
+  for (let i = 0; i < N; i++){ const a = nodes[i];
+    for (let j = i+1; j < N; j++){ const b = nodes[j];
+      let dx = b.x-a.x, dy = b.y-a.y, d2 = dx*dx+dy*dy;
+      if (d2 > 160000) continue;
+      if (d2 < 1){ dx = Math.random()-.5; dy = Math.random()-.5; d2 = 1; }
+      const d = Math.sqrt(d2), mini = a.r+b.r+6;
+      let f = REP*a.q*b.q/d2;
+      if (d < mini) f += (mini-d)*.3;                 // pas de chevauchement
+      const fx = dx/d*f, fy = dy/d*f;
+      a.vx -= fx/a.m; a.vy -= fy/a.m; b.vx += fx/b.m; b.vy += fy/b.m;
+    }
+  }
+  for (const l of links){                              // ressorts
+    const a = l.a, b = l.b, dx = b.x-a.x, dy = b.y-a.y, d = Math.hypot(dx,dy) || 1;
+    const f = (d-l.L)*l.k, fx = dx/d*f, fy = dy/d*f;
+    a.vx += fx/a.m; a.vy += fy/a.m; b.vx -= fx/b.m; b.vy -= fy/b.m;
+  }
+  const flot = calme ? 0 : .014;
+  for (const n of nodes){
+    n.vx -= n.x*.0016; n.vy -= n.y*.0016;              // attirées vers le centre
+    n.vx += Math.cos(t*.0006+n.ph)*flot;               // léger flottement
+    n.vy += Math.sin(t*.0005+n.ph*1.3)*flot;
+    n.vx *= .8; n.vy *= .8;
+    const v = Math.hypot(n.vx, n.vy); if (v > 6){ n.vx *= 6/v; n.vy *= 6/v; }
+    if (n.fx != null){ n.x = n.fx; n.y = n.fy; n.vx = n.vy = 0; } else { n.x += n.vx; n.y += n.vy; }
+  }
+}
+
+/* =========================================================
+   FILTRES ET RECHERCHE
+   ========================================================= */
+const montre = {person:true, post:true, topic:true, reseau:false};
+let recherche = '';
+const dansReseau = id => id === MOI || suivis.has(id);
+function visible(n){
+  if (n.type === 'person'){
+    if (bloques.has(n.ref.id) || !montre.person) return false;
+    return !montre.reseau || dansReseau(n.ref.id);
+  }
+  if (n.type === 'post'){
+    if (bloques.has(n.ref.auteur) || !montre.post) return false;
+    return !montre.reseau || dansReseau(n.ref.auteur);
+  }
+  if (!montre.topic) return false;
+  return !montre.reseau || [...n.nb].some(m => m.type === 'post' && !bloques.has(m.ref.auteur) && dansReseau(m.ref.auteur));
+}
+function correspond(n){
+  if (!recherche) return true;
+  const q = recherche;
+  if (n.type === 'person') return (n.ref.nom+' '+n.ref.etab+' '+n.ref.fil+' '+n.ref.classe).toLowerCase().includes(q);
+  if (n.type === 'topic') return n.nom.includes(q.replace(/^#/, ''));
+  if (n.type === 'post') return n.ref.texte.toLowerCase().includes(q);
+  return false;
+}
+
+/* =========================================================
+   DESSIN SUR LE CANEVAS
+   ========================================================= */
+const cv = $('#cv'), ctx = cv.getContext('2d'), zone = $('#carte');
+let W = 0, H = 0, dpr = 1;
+const cam = {x:0, y:0, k:1}; let cible = null;
+const taille = new ResizeObserver(() => {
+  dpr = Math.min(devicePixelRatio || 1, 2);
+  W = zone.clientWidth; H = zone.clientHeight;
+  cv.width = W*dpr; cv.height = H*dpr;
+});
+taille.observe(zone);
+
+// Halos préparés une seule fois (plus rapide que des ombres à chaque image)
+function halo(couleur){
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(32,32,0,32,32,32);
+  gr.addColorStop(0, couleur); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0,0,64,64); return c;
+}
+const HALO_ROSE = halo('rgba(244,114,182,.55)'), HALO_OR = halo('rgba(251,191,36,.6)'), HALO_VIO = halo('rgba(139,92,246,.45)');
+
+function couronne(x, y, s){
+  ctx.beginPath();
+  ctx.moveTo(x-s*.6, y); ctx.lineTo(x-s*.7, y-s*.55); ctx.lineTo(x-s*.32, y-s*.28); ctx.lineTo(x, y-s*.7);
+  ctx.lineTo(x+s*.32, y-s*.28); ctx.lineTo(x+s*.7, y-s*.55); ctx.lineTo(x+s*.6, y); ctx.closePath();
+  ctx.fillStyle = '#fbbf24'; ctx.fill();
+}
+/* Couleurs de la carte pour chaque thème */
+const COUL = {
+  sombre:{lienP:'rgba(183,155,255,.32)', lienS:'rgba(52,211,153,.28)', lienPub:'rgba(244,114,182,.5)', fortP:'rgba(205,185,255,.9)', fortS:'rgba(52,211,153,.9)',
+          sujFond:'rgba(52,211,153,.12)', sujBord:'#34d399', sujTxt:'#6ee7b7', pubFond:'rgba(244,114,182,.18)', pubBord:'#f472b6', pubTxt:'#f9a8d4',
+          point:'#ffe4f3', choix:'#ffffff', nom:'#e9e2ff', rose:'#f472b6'},
+  clair:{lienP:'rgba(109,40,217,.28)', lienS:'rgba(4,120,87,.32)', lienPub:'rgba(219,39,119,.5)', fortP:'rgba(109,40,217,.85)', fortS:'rgba(4,120,87,.9)',
+          sujFond:'rgba(16,185,129,.12)', sujBord:'#059669', sujTxt:'#047857', pubFond:'rgba(219,39,119,.1)', pubBord:'#db2777', pubTxt:'#be185d',
+          point:'#db2777', choix:'#1d1433', nom:'#2e1f57', rose:'#db2777'}
+};
+let C = COUL.sombre;
+function dessiner(t){
+  const now = Date.now(), k = cam.k;
+  ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,W,H);
+  ctx.save(); ctx.translate(W/2, H/2); ctx.scale(k, k); ctx.translate(-cam.x, -cam.y);
+  nodes.forEach(n => { n.vis = visible(n); n.al = correspond(n) ? 1 : .14; });
+  if (sel && sel.vis) nodes.forEach(n => { if (n !== sel && !sel.nb.has(n)) n.al = Math.min(n.al, .35); });
+
+  // 1) les fils
+  for (const l of links){
+    const a = l.a, b = l.b; if (!a.vis || !b.vis) continue;
+    const fort = sel && (a === sel || b === sel);
+    const vers = a.type === 'topic' || b.type === 'topic';
+    ctx.globalAlpha = Math.min(a.al, b.al) * (fort ? 1 : .7);
+    ctx.strokeStyle = (a.type === 'sponsor' || b.type === 'sponsor') ? C.lienPub : vers ? C.lienS : C.lienP;
+    if (fort) ctx.strokeStyle = vers ? C.fortS : C.fortP;
+    ctx.lineWidth = (fort ? 1.6 : 1)/k;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+  // 2) les bulles, des plus discrètes aux plus importantes
+  const ordre = {topic:0, sponsor:1, post:2, person:3};
+  const liste = nodes.filter(n => n.vis).sort((a,b) => ordre[a.type]-ordre[b.type]);
+  const labels = k > .7;
+  for (const n of liste){
+    ctx.globalAlpha = n.al;
+    const {x, y} = n;
+    if (n.type === 'topic'){
+      ctx.beginPath(); ctx.arc(x, y, n.r, 0, 7);
+      ctx.fillStyle = C.sujFond; ctx.fill();
+      ctx.lineWidth = (n === sel ? 2.5 : 1.5)/k; ctx.strokeStyle = C.sujBord; ctx.stroke();
+      if (k > .5 || n === sel){ ctx.fillStyle = C.sujTxt; ctx.font = `600 ${12/k}px Outfit,sans-serif`; ctx.textAlign = 'center';
+        ctx.fillText('#'+n.nom, x, y+n.r+14/k); }
+    } else if (n.type === 'sponsor'){
+      const s = n.r;
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x-s, y-s*.75, s*2, s*1.5, 4) : ctx.rect(x-s, y-s*.75, s*2, s*1.5);
+      ctx.fillStyle = C.pubFond; ctx.fill(); ctx.lineWidth = 1.5/k; ctx.strokeStyle = C.pubBord; ctx.stroke();
+      ctx.fillStyle = C.pubTxt; ctx.font = `700 ${s*.55}px Outfit,sans-serif`; ctx.textAlign = 'center'; ctx.fillText('PUB', x, y+s*.2);
+      if (labels || n === sel){ ctx.font = `${11/k}px Outfit,sans-serif`; ctx.fillText('Sponsorisé', x, y+s+12/k); }
+    } else if (n.type === 'post'){
+      const p = n.ref, R = n.r*(p.boost ? 1.5 : 1);
+      if (p.paye || p.boost) ctx.drawImage(HALO_OR, x-R*4.5, y-R*4.5, R*9, R*9);
+      ctx.drawImage(HALO_ROSE, x-R*3, y-R*3, R*6, R*6);
+      ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fillStyle = C.point; ctx.fill();
+      if (p.paye){ ctx.lineWidth = 1.5/k; ctx.strokeStyle = '#fbbf24'; ctx.stroke(); }
+      if (n === sel){ ctx.beginPath(); ctx.arc(x, y, R+5, 0, 7); ctx.lineWidth = 2/k; ctx.strokeStyle = C.choix; ctx.stroke(); }
+      const age = now - (n.ne || 0);                     // le point « pulse » quand il est nouveau
+      if (age < 6000 && !calme){
+        for (const dec of [0, 750]){ const ph = ((age+dec) % 1500)/1500;
+          ctx.beginPath(); ctx.arc(x, y, R+ph*30, 0, 7);
+          ctx.globalAlpha = n.al*(1-ph); ctx.lineWidth = 2/k; ctx.strokeStyle = C.rose; ctx.stroke(); }
+        ctx.globalAlpha = n.al;
+      }
+      const fl = now - (n.flash || 0);                    // petit éclat quand quelqu'un aime
+      if (fl < 700){ ctx.globalAlpha = n.al*(1-fl/700); ctx.drawImage(HALO_ROSE, x-R*7, y-R*7, R*14, R*14); ctx.globalAlpha = n.al; }
+    } else {
+      const p = n.ref, r = n.r;
+      if (p.premium) ctx.drawImage(HALO_OR, x-r*2, y-r*2, r*4, r*4);
+      else ctx.drawImage(HALO_VIO, x-r*1.8, y-r*1.8, r*3.6, r*3.6);
+      if (p.img){
+        // La PHOTO dans la bulle (découpée en rond), entourée d'un anneau violet
+        ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.clip();
+        ctx.drawImage(p.img, x-r, y-r, r*2, r*2); ctx.restore();
+        ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.lineWidth = 2.5/k; ctx.strokeStyle = '#8b5cf6'; ctx.stroke();
+      } else {
+        // Pas encore de photo : bulle violette avec les initiales
+        const g = ctx.createRadialGradient(x-r*.35, y-r*.4, r*.1, x, y, r);
+        g.addColorStop(0, '#c4adff'); g.addColorStop(1, '#5b2fc7');
+        ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = g; ctx.fill();
+      }
+      if (p.premium){ ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.lineWidth = 3/k; ctx.strokeStyle = '#fbbf24'; ctx.stroke(); }
+      if (p.id === MOI){ ctx.setLineDash([4/k, 3/k]); ctx.lineWidth = 2/k; ctx.strokeStyle = C.rose; ctx.beginPath(); ctx.arc(x, y, r+4, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
+      if (n === sel){ ctx.beginPath(); ctx.arc(x, y, r+7, 0, 7); ctx.lineWidth = 2/k; ctx.strokeStyle = C.choix; ctx.stroke(); }
+      ctx.textAlign = 'center';
+      if (!p.img){ ctx.fillStyle = '#fff'; ctx.font = `700 ${p.ini.length > 2 ? r*.55 : r*.72}px Outfit,sans-serif`; ctx.fillText(p.ini, x, y+r*.25); }
+      if (top3.includes(p.id)) couronne(x, y-r-1, r*.9);
+      // Le nom n'apparaît que si on touche la bulle, si on la survole, ou si on zoome fort
+      if (k > 1.4 || n === sel || n === survol){
+        ctx.font = `600 ${12/k}px Outfit,sans-serif`; ctx.fillStyle = C.nom;
+        ctx.fillText(p.nom, x, y+r+15/k);
+      }
+    }
+  }
+  ctx.restore(); ctx.globalAlpha = 1;
+}
+
+/* Boucle d'animation */
+function boucle(t){
+  tick(t);
+  if (cible){                       // déplacement doux de la caméra
+    cam.x += (cible.x-cam.x)*.12; cam.y += (cible.y-cam.y)*.12; cam.k += (cible.k-cam.k)*.12;
+    if (Math.abs(cible.x-cam.x) < .5 && Math.abs(cible.k-cam.k) < .005) cible = null;
+  }
+  dessiner(t);
+  requestAnimationFrame(boucle);
+}
+function toutVoir(anime){
+  const v = nodes.filter(visible); if (!v.length) return;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  v.forEach(n => { x0 = Math.min(x0, n.x-n.r); y0 = Math.min(y0, n.y-n.r); x1 = Math.max(x1, n.x+n.r); y1 = Math.max(y1, n.y+n.r); });
+  const k = Math.max(W < 600 ? .5 : .3, Math.min(1.6, (W-40)/(x1-x0+60), (H-40)/(y1-y0+60)));   // sur téléphone, on garde des bulles lisibles
+  const c = {x:(x0+x1)/2, y:(y0+y1)/2, k};
+  if (anime) cible = c; else Object.assign(cam, c);
+}
+function centrerSur(n){ const k = Math.max(cam.k, 1.2);   // sur ordinateur, on décale pour que la bulle ne soit pas cachée par la fiche
+  cible = {x:n.x - (W >= 820 && !$("#fiche").hidden ? 180/k : 0), y:n.y + (W < 820 ? 60/k : 0), k}; }
+
+/* =========================================================
+   GESTES : glisser, zoomer, toucher
+   ========================================================= */
+const doigts = new Map(); let geste = null;
+const versMonde = (sx, sy) => ({x:(sx-W/2)/cam.k + cam.x, y:(sy-H/2)/cam.k + cam.y});
+function toucher(sx, sy){
+  const m = versMonde(sx, sy);
+  const v = nodes.filter(n => n.vis);
+  for (let i = v.length-1; i >= 0; i--){ const n = v[i];
+    if (n.type === 'person' && Math.hypot(n.x-m.x, n.y-m.y) < n.r+4/cam.k) return n; }
+  let best = null, bd = Infinity;
+  for (const n of v){ const d = Math.hypot(n.x-m.x, n.y-m.y), lim = Math.max(n.r, 14/cam.k);
+    if (d < lim && d < bd){ best = n; bd = d; } }
+  return best;
+}
+const pos = e => { const r = cv.getBoundingClientRect(); return {x:e.clientX-r.left, y:e.clientY-r.top}; };
+cv.addEventListener('pointerdown', e => {
+  cv.setPointerCapture(e.pointerId);
+  const p = pos(e); doigts.set(e.pointerId, p);
+  if (doigts.size === 2){
+    const [a, b] = [...doigts.values()];
+    if (geste && geste.n) geste.n.fx = null;
+    geste = {pince:true, d0:Math.hypot(a.x-b.x, a.y-b.y), k0:cam.k, m:versMonde((a.x+b.x)/2, (a.y+b.y)/2)};
+    return;
+  }
+  const n = toucher(p.x, p.y);
+  geste = {n, x0:p.x, y0:p.y, x:p.x, y:p.y, t0:Date.now(), bouge:0};
+  cible = null;
+});
+cv.addEventListener('pointermove', e => {
+  const p = pos(e);
+  if (!doigts.has(e.pointerId)){             // survol à la souris
+    const n = toucher(p.x, p.y); survol = n; cv.style.cursor = n ? 'pointer' : 'grab'; return;
+  }
+  doigts.set(e.pointerId, p);
+  if (!geste) return;
+  if (geste.pince && doigts.size >= 2){
+    const [a, b] = [...doigts.values()];
+    cam.k = Math.max(.25, Math.min(4, geste.k0*Math.hypot(a.x-b.x, a.y-b.y)/geste.d0));
+    const mx = (a.x+b.x)/2, my = (a.y+b.y)/2;
+    cam.x = geste.m.x - (mx-W/2)/cam.k; cam.y = geste.m.y - (my-H/2)/cam.k;
+    return;
+  }
+  geste.bouge = Math.max(geste.bouge, Math.hypot(p.x-geste.x0, p.y-geste.y0));
+  if (geste.n && geste.bouge > 6){ const m = versMonde(p.x, p.y); geste.n.fx = m.x; geste.n.fy = m.y; }
+  else if (!geste.n){ cam.x -= (p.x-geste.x)/cam.k; cam.y -= (p.y-geste.y)/cam.k; }
+  geste.x = p.x; geste.y = p.y;
+});
+function fin(e){
+  doigts.delete(e.pointerId);
+  if (!geste) return;
+  if (geste.pince){ if (doigts.size === 0) geste = null; return; }
+  if (geste.n) geste.n.fx = geste.n.fy = null;
+  if (geste.bouge < 6 && Date.now()-geste.t0 < 500){ geste.n ? ouvrir(geste.n) : fermer(); }
+  geste = null;
+}
+cv.addEventListener('pointerup', fin);
+cv.addEventListener('pointercancel', fin);
+cv.addEventListener('pointerleave', () => { survol = null; });
+cv.addEventListener('wheel', e => {
+  e.preventDefault(); const p = pos(e), m = versMonde(p.x, p.y);
+  cam.k = Math.max(.25, Math.min(4, cam.k*Math.exp(-e.deltaY*.0015))); cible = null;
+  cam.x = m.x - (p.x-W/2)/cam.k; cam.y = m.y - (p.y-H/2)/cam.k;
+}, {passive:false});
+const zoom = f => { cible = {x:cam.x, y:cam.y, k:Math.max(.25, Math.min(4, cam.k*f))}; };
+$('#zplus').onclick = () => zoom(1.35);
+$('#zmoins').onclick = () => zoom(1/1.35);
+$('#zfit').onclick = () => toutVoir(true);
+
+/* =========================================================
+   FICHES : profil, publication, sujet
+   ========================================================= */
+const ICO = {
+  coeur:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg>',
+  coeurPlein:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg>',
+  bulle:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16v11H9l-5 4Z"/></svg>',
+  piece:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 8v8M9.5 10h4a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3h4"/></svg>'
+};
+// Petite pastille ronde : la photo si elle existe, sinon les initiales
+const avatar = (p, cls='') => `<button class="av ${p.premium ? 'prem' : ''} ${cls}" data-act="personne" data-id="${p.id}" aria-label="Profil de ${esc(p.nom)}"${
+  p.photo ? ` style="background-image:url('${esc(p.photo)}')"` : ''}>${p.photo ? '' : esc(p.ini)}</button>`;
+const pastille = p => `<span class="av ${p.premium ? 'prem' : ''}"${p.photo ? ` style="background-image:url('${esc(p.photo)}')"` : ''}>${p.photo ? '' : esc(p.ini)}</span>`;
+// Découper le texte d'origine : les #sujets deviennent des boutons verts, le reste est échappé
+const texteAvecSujets = t => String(t).split(/(#[\p{L}\p{N}_]{2,30})/u).map((bout, i) =>
+  i % 2 ? `<button class="tag" data-act="sujet" data-id="${esc(bout.slice(1).toLowerCase())}">${esc(bout)}</button>` : esc(bout)).join('');
+let repOuverte = null, brouillon = '';
+function cartePost(p, neuf){
+  const a = P[p.auteur]; if (!a) return '';
+  const reps = p.reps.filter(r => !bloques.has(r.a) && P[r.a]);
+  return `<article class="post ${neuf ? 'neuf' : ''}" data-post="${p.id}">
+    <div class="p-tete">${avatar(a)}<div><button class="p-nom" data-act="personne" data-id="${a.id}">${esc(a.nom)}${top3.includes(a.id) ? ' <span style="color:var(--or)">♛</span>' : ''}</button>
+      <div class="p-meta">${esc(a.fil)}${a.etab ? ' · ' + esc(a.etab) : ''} · ${ilya(p.t)}</div></div></div>
+    ${p.texte ? `<p class="p-txt">${texteAvecSujets(p.texte)}</p>` : ''}
+    ${p.photo ? `<img class="p-photo" src="${esc(p.photo)}" alt="Photo de la publication" loading="lazy">` : ''}
+    ${p.tips || p.boost ? `<div class="gain">${p.boost ? 'Boostée · ' : ''}${p.tips ? fcfa(p.tips) + ' de soutien reçu' : ''}</div>` : ''}
+    <div class="actions">
+      <button class="${p.aime ? 'aime' : ''}" data-act="aime" data-id="${p.id}" aria-pressed="${p.aime}" aria-label="J'aime">${p.aime ? ICO.coeurPlein : ICO.coeur}${p.likes}</button>
+      <button data-act="repondre" data-id="${p.id}">${ICO.bulle}${reps.length || ''} Répondre</button>
+      ${a.id !== MOI ? `<button class="soutien" data-act="soutenir" data-id="${p.id}">${ICO.piece}Soutenir</button>` : ''}
+    </div>
+    ${repOuverte === p.id ? `<div class="reps">${reps.map(r => `<p><b>${esc(P[r.a].nom)}</b> · ${esc(r.x)}</p>`).join('')}
+      <form data-rep="${p.id}"><input placeholder="Ta réponse…" aria-label="Ta réponse" value="${esc(brouillon)}" maxlength="300"><button>Envoyer</button></form></div>` : ''}
+  </article>`;
+}
+let ficheNoeud = null;
+function ouvrir(n, discret){
+  sel = n; ficheNoeud = n; const f = $('#fiche'); f.hidden = false;
+  if (n.type === 'person'){
+    const p = n.ref, mes = POSTS.filter(x => x.auteur === p.id).sort((a,b) => b.t-a.t);
+    const rang = top3.indexOf(p.id), recus = mes.reduce((s, x) => s + x.likes, 0);
+    f.innerHTML = `<div class="f-tete">${avatar(p,'big')}<div><h3 id="ftitre">${esc(p.nom)}</h3><p>${esc(p.fil)}${p.classe ? ' · ' + esc(p.classe) : ''}${p.etab ? '<br>' + esc(p.etab) : ''}</p></div><button class="fermer" data-act="fermer" aria-label="Fermer">×</button></div>
+      <div class="badges">${p.role === 'prof' && p.verifie ? '<span class="badge v">✓ Prof vérifié</span>' : ''}${p.premium ? '<span class="badge">Premium</span>' : ''}${rang >= 0 ? `<span class="badge">♛ Top ${rang+1} du mois</span>` : ''}${suivis.has(p.id) ? '<span class="badge v">Dans ton réseau</span>' : ''}</div>
+      <div class="stats"><div><b>${mes.length}</b><span>publications</span></div><div><b>${abonnes[p.id] || 0}</b><span>abonnés</span></div><div><b>${recus}</b><span>j'aime reçus</span></div></div>
+      ${p.id === MOI ? `<label class="gros" style="display:grid;place-items:center;cursor:pointer">${p.photo ? 'Changer ma photo' : 'Ajouter ma photo'}<input type="file" accept="image/*" id="maPhoto" hidden></label>
+         <p class="p-meta">C'est ton profil. Ta photo remplace tes initiales sur la carte. Publie dans « Quoi de neuf ? » pour faire grandir ta toile.</p>`
+        : `<button class="gros ${suivis.has(p.id) ? 'suivi' : ''}" data-act="suivre" data-id="${p.id}">${suivis.has(p.id) ? 'Abonné ✓' : 'Suivre'}</button>
+           <div class="liens-mod"><button data-act="signaler-profil" data-id="${p.id}">Signaler</button><button data-act="bloquer" data-id="${p.id}">Bloquer</button></div>`}
+      <h4>Publications</h4>${mes.slice(0,8).map(x => cartePost(x)).join('') || '<p class="p-meta">Rien pour le moment.</p>'}`;
+  } else if (n.type === 'post'){
+    const mien = n.ref.auteur === MOI;
+    f.innerHTML = `<div class="f-tete"><h3 id="ftitre">Publication</h3><button class="fermer" data-act="fermer" aria-label="Fermer">×</button></div>${cartePost(n.ref)}
+      <div class="liens-mod">${mien ? `<button data-act="supprimer" data-id="${n.ref.id}">Supprimer ma publication</button>` : `<button data-act="signaler-pub" data-id="${n.ref.id}">Signaler la publication</button>`}</div>`;
+  } else if (n.type === 'topic'){
+    const ps = POSTS.filter(x => x.sujets.includes(n.nom) && !bloques.has(x.auteur)).sort((a,b) => b.t-a.t);
+    f.innerHTML = `<div class="f-tete"><h3 id="ftitre" style="color:var(--vert)">#${esc(n.nom)}</h3><button class="fermer" data-act="fermer" aria-label="Fermer">×</button></div>
+      <p class="p-meta">${ps.length} publication${ps.length > 1 ? 's' : ''} sur ce sujet</p>
+      <button class="gros" data-ecrire="${esc(n.nom)}">Publier sur #${esc(n.nom)}</button>
+      ${ps.slice(0,10).map(x => cartePost(x)).join('')}`;
+  }
+  if (discret) return;           // simple mise à jour : ne pas bouger la carte
+  f.scrollTop = 0;
+  centrerSur(n);
+  if (innerWidth <= 820) zone.scrollIntoView({behavior:'smooth', block:'start'});
+}
+function fermer(){ sel = null; ficheNoeud = null; $('#fiche').hidden = true; }
+const rafraichirFiche = () => { if (ficheNoeud && byId.has(ficheNoeud.id)){ const st = $('#fiche').scrollTop; ouvrir(ficheNoeud, true); $('#fiche').scrollTop = st; } };
+
+/* =========================================================
+   FIL RÉCENT ET CLASSEMENT
+   ========================================================= */
+let derniers = new Set();
+function rendreFil(){
+  const ps = POSTS.filter(p => !bloques.has(p.auteur)).sort((a,b) => b.t-a.t).slice(0,30);
+  $('#fil').innerHTML = ps.map(p => cartePost(p, derniers.has(p.id))).join('') ||
+    '<p class="p-meta" style="padding:12px 2px">Personne n\'a encore publié. Sois le premier ou la première : écris un message avec un #sujet !</p>';
+  derniers.clear();
+  $('#top').innerHTML = top3.map((id, i) => { const p = P[id];
+    return `<button data-act="personne" data-id="${id}"><b><span style="color:var(--or)">♛</span> ${esc(p.nom)}</b>${esc(p.fil)}<br><em>${i+1}<sup>${i ? 'e' : 'er'}</sup> · ${p.score} pts</em></button>`; }).join('')
+    || '<p class="p-meta" style="margin:0">Le classement apparaîtra avec les premiers j\'aime.</p>';
+}
+function toutRafraichir(){ classement(); if (!document.activeElement?.closest('form[data-rep]')) rendreFil(); rafraichirFiche(); }
+
+/* =========================================================
+   ACTIONS : j'aime, répondre, suivre, bloquer, signaler…
+   (chaque action est envoyée à la base ; l'écran change tout de suite)
+   ========================================================= */
+const postPar = id => POSTS.find(p => p.id === id);
+const noeudDe = p => byId.get('M:'+p.id);
+let occupe = false;
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const id = b.dataset.id, act = b.dataset.act;
+  if (act === 'fermer') return fermer();
+  if (act === 'personne'){ const n = byId.get('P:'+id); if (n){ if (!visible(n)) resetFiltres(); ouvrir(n); } return; }
+  if (act === 'sujet'){ const n = byId.get('T:'+id); if (n){ if (!visible(n)) resetFiltres(); ouvrir(n); } else toast('Ce sujet n\'est pas sur la carte en ce moment.'); return; }
+  if (act === 'repondre'){ repOuverte = repOuverte === id ? null : id; brouillon = ''; classement(); rendreFil(); rafraichirFiche();
+    const i = document.querySelector(`form[data-rep="${id}"] input`); if (i) i.focus(); return; }
+  if (act === 'soutenir') return ouvrirSoutien(postPar(id));
+
+  if (act === 'aime'){
+    const p = postPar(id); if (!p) return;
+    p.aime = !p.aime; p.likes += p.aime ? 1 : -1; p.aime ? mesJaimes.add(id) : mesJaimes.delete(id);
+    const n = noeudDe(p); if (n && p.aime) n.flash = Date.now();
+    toutRafraichir();
+    const { error } = p.aime
+      ? await sb.from('jaimes').insert({ profil_id: MOI, publication_id: id })
+      : await sb.from('jaimes').delete().eq('profil_id', MOI).eq('publication_id', id);
+    if (error && !/duplicate/i.test(error.message)){ p.aime = !p.aime; p.likes += p.aime ? 1 : -1; p.aime ? mesJaimes.add(id) : mesJaimes.delete(id); toutRafraichir(); toast(phrase(error)); }
+    return;
+  }
+  if (act === 'suivre'){
+    const ajoute = !suivis.has(id);
+    ajoute ? suivis.add(id) : suivis.delete(id); abonnes[id] = Math.max(0, (abonnes[id] || 0) + (ajoute ? 1 : -1)); toutRafraichir();
+    const { error } = ajoute
+      ? await sb.from('suivis').insert({ suiveur_id: MOI, suivi_id: id })
+      : await sb.from('suivis').delete().eq('suiveur_id', MOI).eq('suivi_id', id);
+    if (error && !/duplicate/i.test(error.message)){ ajoute ? suivis.delete(id) : suivis.add(id); abonnes[id] += ajoute ? -1 : 1; toutRafraichir(); return toast(phrase(error)); }
+    return toast(ajoute ? 'Tu suis ' + P[id].nom + '. Sa bulle rejoint ton réseau.' : 'Tu ne suis plus ' + P[id].nom + '.');
+  }
+  if (act === 'bloquer'){
+    if (!confirm('Bloquer ' + P[id].nom + ' ? Vous ne verrez plus les publications l\'un de l\'autre.')) return;
+    const { error } = await sb.from('blocages').insert({ bloqueur_id: MOI, bloque_id: id });
+    if (error && !/duplicate/i.test(error.message)) return toast(phrase(error));
+    if (suivis.has(id)){ suivis.delete(id); await sb.from('suivis').delete().eq('suiveur_id', MOI).eq('suivi_id', id); }
+    bloques.add(id); fermer(); toutRafraichir();
+    return toast('Compte bloqué. Tu ne verras plus ses publications.');
+  }
+  if (act === 'signaler-profil' || act === 'signaler-pub') return demanderSignalement(act === 'signaler-pub' ? { publication_id: id } : { profil_id: id });
+  if (act === 'supprimer'){
+    if (!confirm('Supprimer ta publication ? Elle disparaîtra pour tout le monde.')) return;
+    const { error } = await sb.from('publications').delete().eq('id', id).eq('auteur_id', MOI);
+    if (error) return toast(phrase(error));
+    enleverPost(id); fermer(); toast('Publication supprimée.');
+  }
+});
+document.addEventListener('input', e => { if (e.target.closest('form[data-rep]')) brouillon = e.target.value; });
+// Répondre à une publication
+document.addEventListener('submit', async e => {
+  const f = e.target.closest('form[data-rep]'); if (!f) return;
+  e.preventDefault();
+  const txt = f.querySelector('input').value.trim(); if (!txt || occupe) return;
+  const p = postPar(f.dataset.rep); if (!p) return;
+  occupe = true; f.querySelector('button').disabled = true;
+  const { data, error } = await sb.from('publications').insert({ auteur_id: MOI, parent_id: p.id, texte: txt }).select(COLS_PUB).single();
+  occupe = false; f.querySelector('button').disabled = false;
+  if (error) return toast(phrase(error));
+  ajouterReponse(data); brouillon = '';
+  toast('Réponse envoyée.'); toutRafraichir();
+});
+function ajouterReponse(r){
+  const p = postPar(r.parent_id); if (!p || p.reps.some(x => x.id === r.id)) return;
+  p.reps.push({ id: r.id, a: r.auteur_id, x: r.texte, t: new Date(r.cree_le).getTime() });
+  const n = noeudDe(p); if (n) n.ne = Date.now();
+}
+function enleverPost(id){
+  const i = POSTS.findIndex(p => p.id === id);
+  if (i >= 0){ const n = noeudDe(POSTS[i]); if (n){ if (sel === n) fermer(); retirer(n); majTailleSujets(); } POSTS.splice(i, 1); }
+  else POSTS.forEach(p => { const k = p.reps.findIndex(r => r.id === id); if (k >= 0) p.reps.splice(k, 1); });
+  toutRafraichir();
+}
+
+/* Signaler : on choisit un motif, la demande part aux modérateurs */
+const MOTIFS = [['harcelement','Harcèlement ou moquerie'], ['contenu_choquant','Contenu choquant'], ['arnaque','Arnaque'], ['copie','Copie du travail d\'un autre'], ['spam','Publicité ou spam'], ['autre','Autre chose']];
+let aSignaler = null;
+function demanderSignalement(cible){
+  aSignaler = cible;
+  $('#modal').innerHTML = `<h3 id="mtitre">Signaler</h3><p class="p-meta">Pourquoi ? Un modérateur va vérifier. La personne ne saura pas que c'est toi.</p>
+    <div class="liste">${MOTIFS.map(([k, t]) => `<button class="ligne-l" data-motif="${k}">${t}</button>`).join('')}</div>
+    <div class="ligne"><button class="annuler" data-x>Annuler</button></div>`;
+  $('#voile').hidden = false;
+}
+
+/* « Quoi de neuf ? » : publier (texte, #sujets, photo) */
+let photoFichier = null, photoApercu = null;
+$('#photo').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  if (photoApercu) URL.revokeObjectURL(photoApercu);
+  photoFichier = f; photoApercu = URL.createObjectURL(f); const a = $('#apercu'); a.src = photoApercu; a.hidden = false;
+});
+// Réduire une photo dans le téléphone avant l'envoi (économise la data et le stockage)
+function reduire(fichier, cote, carre){
+  return new Promise((ok, ko) => {
+    const url = URL.createObjectURL(fichier), im = new Image();
+    im.onload = () => {
+      let sx = 0, sy = 0, sw = im.width, sh = im.height, w, h;
+      if (carre){ const c = Math.min(sw, sh); sx = (sw-c)/2; sy = (sh-c)/2; sw = sh = c; w = h = cote; }
+      else { const k = Math.min(1, cote/Math.max(sw, sh)); w = Math.round(sw*k); h = Math.round(sh*k); }
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      c.getContext('2d').drawImage(im, sx, sy, sw, sh, 0, 0, w, h); URL.revokeObjectURL(url);
+      const essai = q => c.toBlob(b => (b && b.size > 280000 && q > .4) ? essai(q - .15) : (b ? ok(b) : ko()), 'image/jpeg', q);
+      essai(.8);
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); ko(new Error('image')); };
+    im.src = url;
+  });
+}
+async function envoyerPhoto(blob, nom){
+  const chemin = `${MOI}/${nom}-${Date.now()}.jpg`;
+  const { error } = await sb.storage.from('toile-photos').upload(chemin, blob, { contentType: 'image/jpeg', upsert: false });
+  if (error) throw error;
+  return sb.storage.from('toile-photos').getPublicUrl(chemin).data.publicUrl;
+}
+$('#compose').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (occupe) return;
+  const txt = $('#quoi').value.trim();
+  if (!txt && !photoFichier) return toast('Écris quelque chose ou ajoute une photo.');
+  const btn = $('#compose .publier'); occupe = true; btn.disabled = true; btn.textContent = 'Envoi…';
+  try {
+    let photo_url = null;
+    if (photoFichier) photo_url = await envoyerPhoto(await reduire(photoFichier, 1024, false), 'pub');
+    const { data, error } = await sb.from('publications').insert({ auteur_id: MOI, texte: txt, photo_url }).select(COLS_PUB).single();
+    if (error) throw error;
+    ajouterPost(data, true);
+    $('#quoi').value = ''; $('#apercu').hidden = true; photoFichier = null; $('#photo').value = '';
+    toast('Publié ! Ton point apparaît sur la carte.');
+    resetFiltres(); centrerSur(byId.get('P:'+MOI));
+  } catch(err){ toast(err?.message === 'image' ? "Cette image ne s'ouvre pas. Essaie une autre photo." : phrase(err)); }
+  occupe = false; btn.disabled = false; btn.textContent = 'Publier';
+});
+function ajouterPost(r, neuf){
+  if (POSTS.some(p => p.id === r.id) || !P[r.auteur_id]) return;
+  const p = publication(r); POSTS.push(p);
+  placerPost(p, neuf); if (neuf) derniers.add(p.id);
+  toutRafraichir();
+}
+// Ma photo de profil : recadrée en carré 256 × 256 (quelques Ko)
+document.addEventListener('change', async e => {
+  if (e.target.id !== 'maPhoto' || !e.target.files[0]) return;
+  toast('Envoi de ta photo…');
+  try {
+    const url = await envoyerPhoto(await reduire(e.target.files[0], 256, true), 'profil');
+    const { error } = await sb.from('profils').update({ photo_url: url }).eq('id', MOI);
+    if (error) throw error;
+    const ancien = P[MOI].photo;
+    { const me = P[MOI]; me.photo = url; const im = new Image(); im.onload = () => { me.img = im; }; im.src = url; }
+    if (ancien && ancien.includes('/toile-photos/' + MOI + '/')) sb.storage.from('toile-photos').remove([ancien.split('/toile-photos/')[1]]);
+    toutRafraichir(); toast('Photo ajoutée ! Elle remplace tes initiales sur la carte.');
+  } catch(err){ toast(err?.message === 'image' ? "Cette image ne s'ouvre pas. Essaie une autre photo." : phrase(err)); }
+});
+
+function resetFiltres(){ Object.assign(montre, {person:true, post:true, topic:true, reseau:false});
+  document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c.dataset.f !== 'reseau')); }
+document.querySelectorAll('.chip').forEach(c => c.onclick = () => {
+  const f = c.dataset.f; montre[f] = !montre[f]; c.setAttribute('aria-pressed', montre[f]);
+  if (sel && !visible(sel)) fermer();
+  setTimeout(() => toutVoir(true), 50);
+});
+$('#q').addEventListener('input', e => { recherche = e.target.value.trim().toLowerCase(); });
+$('#q').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || !recherche) return;
+  const n = nodes.filter(visible).sort((a,b) => (b.type === 'person') - (a.type === 'person')).find(correspond);
+  n ? ouvrir(n) : toast('Rien trouvé pour « ' + e.target.value + ' ».');
+});
+
+/* =========================================================
+   FENÊTRE « SOUTENIR » (les vrais paiements arrivent aux étapes 5 et 6)
+   ========================================================= */
+const OPS = [
+  {id:'orange', nom:'Orange Money', fond:'#ff7900', txt:'#fff'},
+  {id:'mtn', nom:'MTN MoMo', fond:'#ffcc00', txt:'#1a1a1a'},
+  {id:'wave', nom:'Wave', fond:'#1dc8ff', txt:'#05293a'},
+  {id:'moov', nom:'Moov Money', fond:'#0066b3', txt:'#fff'}
+];
+const soutien = {post:null, montant:100, op:memo.get('op') || 'orange'};
+function ouvrirSoutien(p){ if (!p) return; soutien.post = p; rendreSoutien(); $('#voile').hidden = false; }
+function rendreSoutien(){
+  const p = soutien.post, a = P[p.auteur], m = soutien.montant;
+  $('#modal').innerHTML = `<h3 id="mtitre">Soutenir ${esc(a.nom)}</h3><p class="p-meta" style="margin:0 0 8px">Pour sa publication : « ${esc(p.texte.slice(0,60))}${p.texte.length > 60 ? '…' : ''} »</p>
+    <label>Montant</label><div class="montants">${[50,100,200].map(v => `<button data-m="${v}" aria-pressed="${v === m}">${v} FCFA</button>`).join('')}</div>
+    <label>Payer avec</label><div class="ops">${OPS.map(o => `<button data-op="${o.id}" aria-pressed="${o.id === soutien.op}" style="background:${o.fond};color:${o.txt}">${o.nom}</button>`).join('')}</div>
+    <div class="recap"><div><span>${esc(a.nom)} reçoit (85 %)</span><b>${fcfa(Math.floor(m*.85))}</b></div><div><span>Toile garde (15 %)</span><b>${fcfa(m - Math.floor(m*.85))}</b></div></div>
+    <p class="etat">Les paiements Mobile Money arrivent bientôt sur Toile (étapes 5 et 6).</p>
+    <div class="ligne"><button class="annuler" data-x>Fermer</button></div>`;
+}
+$('#modal').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.m){ soutien.montant = +b.dataset.m; rendreSoutien(); }
+  else if (b.dataset.op){ soutien.op = b.dataset.op; memo.set('op', b.dataset.op); rendreSoutien(); }
+  else if ('x' in b.dataset) $('#voile').hidden = true;
+  else if (b.dataset.motif && aSignaler){
+    const { error } = await sb.from('signalements').insert({ auteur_id: MOI, motif: b.dataset.motif, ...aSignaler });
+    $('#voile').hidden = true; aSignaler = null;
+    toast(error ? phrase(error) : 'Merci. Un modérateur va vérifier.');
+  }
+});
+$('#voile').addEventListener('click', e => { if (e.target.id === 'voile') $('#voile').hidden = true; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape'){
+  if (!$('#voile').hidden) $('#voile').hidden = true;
+  else if ($('#menu').classList.contains('ouvert')) fermerMenu();
+  else fermer(); } });
+
+/* =========================================================
+   EN DIRECT : la base prévient la carte à chaque changement
+   ========================================================= */
+let enDirect = true, enAttente = [];
+$('#direct').onclick = () => {
+  enDirect = !enDirect; $('#direct').setAttribute('aria-pressed', enDirect); $('#direct span').textContent = enDirect ? 'En direct' : 'En pause';
+  if (enDirect){ enAttente.forEach(f => f()); enAttente = []; }
+};
+const quandDirect = f => enDirect ? f() : enAttente.push(f);
+sb.channel('toile-carte')
+  .on('postgres_changes', { event: 'INSERT', schema: 'toile', table: 'publications' }, ({ new: r }) => quandDirect(() => {
+    if (r.statut !== 'visible' || bloques.has(r.auteur_id)) return;
+    if (!P[r.auteur_id]) return;                                   // auteur inconnu : il sera vu au prochain chargement
+    if (r.parent_id){ ajouterReponse(r); toutRafraichir(); }
+    else ajouterPost(r, true);
+  }))
+  .on('postgres_changes', { event: 'UPDATE', schema: 'toile', table: 'publications' }, ({ new: r }) => quandDirect(() => {
+    if (r.statut !== 'visible') return enleverPost(r.id);
+    const p = postPar(r.id); if (!p) return;
+    if (r.nb_jaime > p.likes){ const n = noeudDe(p); if (n) n.flash = Date.now(); }
+    p.likes = r.nb_jaime; p.tips = r.total_soutien || 0; p.paye = p.tips > 0;
+    toutRafraichir();
+  }))
+  .on('postgres_changes', { event: 'DELETE', schema: 'toile', table: 'publications' }, ({ old: r }) => quandDirect(() => r?.id && enleverPost(r.id)))
+  .on('postgres_changes', { event: '*', schema: 'toile', table: 'profils' }, async ({ new: r }) => {
+    if (!r?.id || r.statut !== 'actif') return;
+    const { data } = await sb.from('profils').select(COLS_PROFIL).eq('id', r.id).maybeSingle();   // avec le nom de l'établissement
+    if (!data) return;
+    const neuf = !P[data.id]; const p = personne(data);
+    if (neuf){ noeudPersonne(p); toast(p.nom + ' vient de rejoindre Toile !'); }
+    toutRafraichir();
+  })
+  .subscribe();
+// Toutes les minutes : les « il y a 3 min » se mettent à jour
+setInterval(() => { if (!document.hidden && !document.activeElement?.closest('form')) rendreFil(); }, 60000);
+
+/* =========================================================
+   MENU DÉROULANT À GAUCHE
+   ========================================================= */
+const IC = {
+  carte:'<circle cx="6" cy="7" r="3"/><circle cx="18" cy="6" r="2"/><circle cx="12" cy="18" r="2.5"/><path d="M8.5 8.5 11 16M9 7h7M17 8l-4 8"/>',
+  fil:'<path d="M4 6h16M4 12h16M4 18h10"/>',
+  reseau:'<circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a5 5 0 0 1 3 5"/>',
+  profil:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  classement:'<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0ZM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/>',
+  messages:'<path d="M4 5h16v11H9l-5 4Z"/>',
+  groupes:'<path d="M3 21h18M5 21V8l7-4 7 4v13M9 21v-5h6v5"/>',
+  annonces:'<path d="M4 10v4h3l6 4V6l-6 4ZM16 9a4 4 0 0 1 0 6"/>',
+  defis:'<path d="M6 3v18M6 4h11l-2 4 2 4H6"/>',
+  portefeuille:'<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14.5h2"/>',
+  fiches:'<path d="M6 3h9l4 4v14H6ZM14 3v5h5M9 13h7M9 17h5"/>',
+  parrainage:'<circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0M19 8v6M16 11h6"/>',
+  premium:'<path d="M3 18 5 7l4.5 5L12 5l2.5 7L19 7l2 11Z"/>',
+  theme:'<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/>',
+  aide:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5V14M12 17.5v.5"/>',
+  sortir:'<path d="M14 4h5v16h-5M10 16l-4-4 4-4M6 12h10"/>',
+  prof:'<path d="M2 9l10-5 10 5-10 5ZM6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5"/>'
+};
+const MENU = [
+  ['Explorer', [['carte','La carte'], ['fil','Fil récent'], ['reseau','Mon réseau'], ['profil','Mon profil'], ['classement','Classement']]],
+  ['Ensemble', [['messages','Messages'], ['groupes','Groupes'], ['annonces','Petites annonces'], ['defis','Défis']]],
+  ['Gagner', [['portefeuille','Mon portefeuille'], ['fiches','Fiches et tutos'], ['prof','Espace prof'], ['parrainage','Parrainage']]],
+  ['', [['premium','Toile Premium']]],
+  ['Réglages', [['compte','Mon compte'], ['theme','Thème'], ['aide','Aide et sécurité'], ['sortir','Se déconnecter']]]
+];
+IC.compte = IC.profil;
+let menuActif = 'carte';
+const svgI = k => `<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]}</svg>`;
+function rendreMenu(){
+  const moi = P[MOI];
+  $('#menu').innerHTML = `<div class="m-tete">${avatar(moi)}<div><b>${esc(moi.nom)}</b><span>${esc(moi.fil)}${moi.classe ? ' · ' + esc(moi.classe) : ''}${moi.etab ? ' · ' + esc(moi.etab) : ''}</span></div>
+      <button class="fermer" id="menuFermer" aria-label="Fermer le menu">×</button></div>
+    ${MENU.map(([titre, items]) => `${titre ? `<h5>${titre}</h5>` : '<div style="height:10px"></div>'}${items.map(([k, lab]) =>
+      `<button class="m-item ${k === 'premium' ? 'prem' : ''}" data-menu="${k}" ${k === menuActif ? 'aria-current="page"' : ''}>${svgI(k)}${lab}${
+        k === 'theme' ? `<span class="etat-t">${C === COUL.sombre ? 'Sombre' : 'Clair'}</span>` : ''}</button>`).join('')}`).join('')}`;
+}
+function ouvrirMenu(){
+  rendreMenu(); const m = $('#menu');
+  m.inert = false; m.classList.add('ouvert'); $('#voileMenu').hidden = false; $('#menuBtn').setAttribute('aria-expanded', 'true');
+  setTimeout(() => m.querySelector('.m-item')?.focus(), 60);
+}
+function fermerMenu(){
+  const m = $('#menu'); if (!m.classList.contains('ouvert')) return;
+  m.classList.remove('ouvert'); m.inert = true; $('#voileMenu').hidden = true; $('#menuBtn').setAttribute('aria-expanded', 'false');
+  $('#menuBtn').focus();
+}
+$('#menuBtn').onclick = ouvrirMenu;
+$('#voileMenu').onclick = fermerMenu;
+$('#menu').addEventListener('click', e => { if (e.target.closest('#menuFermer') || e.target.closest('[data-act]')) fermerMenu(); });
+
+/* Un panneau d'information posé sur la carte (même place que les fiches) */
+function panneau(titre, corps){
+  sel = null; ficheNoeud = null; const f = $('#fiche'); f.hidden = false;
+  f.innerHTML = `<div class="f-tete"><h3 id="ftitre">${titre}</h3><button class="fermer" data-act="fermer" aria-label="Fermer">×</button></div>${corps}`;
+  f.scrollTop = 0;
+  if (innerWidth <= 820) zone.scrollIntoView({behavior:'smooth', block:'start'});
+}
+const ligne = (gauche, droite, attrs='') => `<button class="ligne-l" ${attrs}>${gauche}<span class="d">${droite}</span></button>`;
+const bientot = (titre, texte, etape) => panneau(titre, `<p>${texte}</p><p class="p-meta">Cette partie arrive à l'<b>étape ${etape}</b> de Toile.</p>`);
+
+function panneauClassement(portee){
+  const moi = P[MOI];
+  const liste = PERS.filter(p => !bloques.has(p.id) && (portee === 'tous' || (moi.etab && p.etab === moi.etab))).sort((a,b) => b.score - a.score).slice(0, 50);
+  panneau('Classement du mois', `<p class="p-meta">Score = j'aime + 2 × réponses reçus ce mois-ci.</p>
+    <div class="onglets"><button data-cl="tous" aria-pressed="${portee === 'tous'}">Tout Toile</button>${moi.etab ? `<button data-cl="etab" aria-pressed="${portee !== 'tous'}">Mon établissement</button>` : ''}</div>
+    <div class="liste">${liste.map((p, i) => ligne(`<b style="width:22px">${i+1}</b>${pastille(p)}<span>${esc(p.nom)}${top3.includes(p.id) ? ' <span style="color:var(--or)">♛</span>' : ''}<small>${esc(p.fil)}</small></span>`,
+      `${p.score} pts`, `data-act="personne" data-id="${p.id}"`)).join('')}</div>`);
+}
+
+async function actionMenu(k){
+  if (k === 'theme'){ appliquerTheme(C === COUL.sombre ? 'clair' : 'sombre'); rendreMenu(); return; }
+  menuActif = k; fermerMenu();
+  const moi = P[MOI];
+  switch (k){
+    case 'carte': fermer(); resetFiltres(); toutVoir(true); if (innerWidth <= 820) zone.scrollIntoView({behavior:'smooth'}); break;
+    case 'fil': fermer(); document.querySelector('aside').scrollIntoView({behavior:'smooth'}); $('#quoi').focus({preventScroll:true}); break;
+    case 'reseau':
+      montre.reseau = true; document.querySelector('.chip[data-f=reseau]').setAttribute('aria-pressed', 'true');
+      fermer(); setTimeout(() => toutVoir(true), 50); toast(suivis.size ? 'Seulement toi et les personnes que tu suis.' : 'Tu ne suis personne pour l\'instant : touche une bulle, puis « Suivre ».'); break;
+    case 'profil': ouvrir(byId.get('P:'+MOI)); break;
+    case 'classement': panneauClassement('tous'); break;
+    case 'groupes': {
+      const etabs = {}; PERS.forEach(p => { if (p.etab) etabs[p.etab] = (etabs[p.etab] || 0) + 1; });
+      const tri = Object.entries(etabs).sort((a,b) => b[1]-a[1]);
+      panneau('Groupes', `<p class="p-meta">Les établissements présents sur Toile. Touche-en un pour voir ses élèves sur la carte.</p>
+        <div class="liste">${tri.map(([e, n]) => ligne(`<span><b>${esc(e)}</b>${e === moi.etab ? '<small>Mon établissement</small>' : ''}</span>`, `${n} membre${n > 1 ? 's' : ''}`, `data-grp="${esc(e)}"`)).join('')}</div>`); break;
+    }
+    case 'messages': bientot('Messages', 'Discuter en privé avec les élèves que tu suis. Ton numéro n\'est jamais montré.', 9); break;
+    case 'annonces': bientot('Petites annonces', 'Stages, ventes de matériel, cours de soutien…', 8); break;
+    case 'defis': bientot('Défis', 'Des défis sponsorisés avec une prime pour les meilleures publications.', 8); break;
+    case 'portefeuille': bientot('Mon portefeuille', 'Tes gains (pourboires, cagnotte, parrainage), bloqués 7 jours, puis retrait vers Orange Money, MTN, Wave ou Moov à partir de 1 000 FCFA.', 7); break;
+    case 'fiches': bientot('Fiches et tutos', 'Acheter et vendre des fiches de révision. L\'auteur touche 70 %.', 8); break;
+    case 'prof': bientot('Espace prof', 'Les profs vérifiés vendent leurs fiches et corrigés et touchent 70 % de chaque vente.', 8); break;
+    case 'premium': bientot('<span style="color:var(--or)">Toile Premium</span>', 'Badge doré, bulle plus grande, pas de publicité : 500 FCFA par mois.', 6); break;
+    case 'parrainage': {
+      const { data } = await sb.from('profils').select('code_parrainage').eq('id', MOI).maybeSingle();
+      const code = data?.code_parrainage || '';
+      panneau('Parrainage', `<p>Invite tes amis avec ton code. Tu gagneras <b style="color:var(--or)">100 FCFA</b> pour chaque ami qui devient actif (5 publications et 7 jours d'activité).</p>
+        <div class="code">${esc(code)}</div><button class="gros" data-copier="${esc(code)}">Copier mon code</button>
+        <p class="p-meta">Les gains de parrainage seront versés à partir de l'étape 7.</p>`); break;
+    }
+    case 'aide':
+      panneau('Aide et sécurité', `<div class="liste">${[
+        ['Ne donne jamais ton code secret', 'Ni ton code Mobile Money. Toile ne te le demandera jamais.'],
+        ['Signale ce qui te gêne', 'Sur un profil ou une publication : « Signaler ». Un modérateur vérifie.'],
+        ['Bloque une personne', 'Vous ne verrez plus les publications l\'un de l\'autre.'],
+        ['Pas de gain promis', 'Ce que tu gagnes dépend de l\'argent vraiment reçu. Méfie-toi de qui promet plus.'],
+        ['Moins de 18 ans', 'Tes retraits iront sur le numéro de ton parent ou tuteur, validé sur Telegram.']
+      ].map(([t, d]) => ligne(`<span><b>${t}</b><small>${d}</small></span>`, '')).join('')}</div>`); break;
+    case 'compte': location.href = 'index.html#compte'; break;
+    case 'sortir': memo.set('compte', ''); await sb.auth.signOut(); location.replace('index.html'); break;
+  }
+}
+document.addEventListener('click', e => {
+  const m = e.target.closest('[data-menu]'); if (m) return actionMenu(m.dataset.menu);
+  const cl = e.target.closest('[data-cl]'); if (cl) return panneauClassement(cl.dataset.cl);
+  const g = e.target.closest('[data-grp]');
+  if (g){ $('#q').value = g.dataset.grp; recherche = g.dataset.grp.toLowerCase(); fermer(); toutVoir(true);
+    return toast('Les membres de « ' + g.dataset.grp + ' » sont mis en avant. Efface la recherche pour tout revoir.'); }
+  const c = e.target.closest('[data-copier]');
+  if (c){ if (!navigator.clipboard) return toast('Copie impossible : note le code à la main.');
+    return navigator.clipboard.writeText(c.dataset.copier).then(() => toast('Code copié.'), () => toast('Copie impossible : note le code à la main.')); }
+  const w = e.target.closest('[data-ecrire]');
+  if (w){ fermer(); const q = $('#quoi'); q.value = '#' + w.dataset.ecrire + ' '; q.focus(); q.scrollIntoView({behavior:'smooth', block:'center'}); }
+});
+
+/* Thème sombre ou clair : le choix est gardé pour la prochaine visite */
+const SOLEIL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const LUNE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/></svg>';
+function appliquerTheme(m){
+  document.documentElement.dataset.mode = m; C = COUL[m]; memo.set('theme', m);
+  const b = $('#theme'); b.innerHTML = m === 'sombre' ? SOLEIL : LUNE;
+  b.setAttribute('aria-label', m === 'sombre' ? 'Passer en thème clair' : 'Passer en thème sombre'); b.title = b.getAttribute('aria-label');
+}
+$('#theme').onclick = () => appliquerTheme(C === COUL.sombre ? 'clair' : 'sombre');
+appliquerTheme(memo.get('theme') === 'clair' ? 'clair' : 'sombre');
+
+/* =========================================================
+   DÉMARRAGE
+   ========================================================= */
+if (innerWidth > 820) $('#legende').open = true;
+classement(); rendreFil();
+$('#chargement').hidden = true;
+for (let i = 0; i < 300; i++) tick(i*16);     // on laisse la carte se mettre en place avant de l'afficher
+W = zone.clientWidth; H = zone.clientHeight; dpr = Math.min(devicePixelRatio || 1, 2); cv.width = W*dpr; cv.height = H*dpr;
+toutVoir(false);
+requestAnimationFrame(boucle);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>

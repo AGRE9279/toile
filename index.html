@@ -205,7 +205,7 @@ input,select{width:100%;height:50px;border-radius:12px;border:1px solid var(--li
     <div class="profil"><div class="av" id="m-av"></div><div><h2 id="m-nom"></h2><div class="aide" id="m-ecole"></div></div></div>
     <div class="lignes" id="m-lignes"></div>
     <div class="actions" id="m-actions"></div>
-    <p class="aide" style="margin-top:14px">La carte de Toile arrive à l'étape suivante : tes publications, tes j'aime et tes réponses, en direct.</p>
+    <a class="btn" href="carte.html" style="display:grid;place-items:center;text-decoration:none">🕸️ Aller sur la carte</a>
     <button class="btn second" id="m-sortir">Me déconnecter</button>
     <p class="msg ko" id="m-msg" role="status"></p>
   </section>
@@ -272,7 +272,7 @@ $('#f-connexion').addEventListener('submit', async e => {
   const { error } = await sb.auth.signInWithPassword({ email: emailDe(tel), password: code });
   btn.disabled = false;
   if (error) return msg.textContent = /invalid/i.test(error.message) ? 'Numéro ou code secret incorrect.' : 'Connexion impossible. Vérifie ta connexion Internet.';
-  $('#c-code').value = ''; afficherCompte();
+  $('#c-code').value = ''; location.replace('carte.html');
 });
 
 /* ================= INSCRIPTION EN 3 ÉTAPES ================= */
@@ -351,6 +351,22 @@ async function appel(fonction, corps){
   return reponseDe(data, error);
 }
 
+/* ================= OUVRIR TELEGRAM / WHATSAPP DIRECTEMENT ================= */
+// On ouvre l'appli tout de suite (tg:// ou whatsapp://) au lieu de passer par la page web,
+// qui est lente sur téléphone. Si l'appli n'est pas installée, on va sur la page web.
+function ouvrirAppli(lienAppli, lienWeb){
+  let parti = false;
+  const vu = () => { if (document.hidden) parti = true; };
+  document.addEventListener('visibilitychange', vu);
+  location.href = lienAppli;
+  setTimeout(() => { document.removeEventListener('visibilitychange', vu); if (!parti && !document.hidden) location.href = lienWeb; }, 2500);
+}
+function ouvrirTelegram(lien){                 // lien = https://t.me/<bot>?start=<jeton>
+  const m = String(lien).match(/t\.me\/([A-Za-z0-9_]+)\?start=([A-Za-z0-9_-]+)/);
+  if (!m) return location.href = lien;
+  ouvrirAppli(`tg://resolve?domain=${m[1]}&start=${m[2]}`, lien);
+}
+
 /* ================= CODE OUBLIÉ (bot Telegram) ================= */
 $('#f-oubli').addEventListener('submit', async e => {
   e.preventDefault();
@@ -363,7 +379,7 @@ $('#f-oubli').addEventListener('submit', async e => {
   if (!rep.ok) return msg.textContent = rep.message;
   memo.set('dernierTel', tel);
   msg.className = 'msg ok'; msg.textContent = 'Ouverture de Telegram… Touche « Démarrer », puis « Partager mon numéro ».';
-  location.href = rep.lien;
+  ouvrirTelegram(rep.lien);
 });
 
 /* ================= NOUVEAU CODE ================= */
@@ -404,14 +420,14 @@ $('#m-actions').addEventListener('click', async e => {
   if (!rep.ok) return msg.textContent = rep.message;
   if (b.dataset.verif === 'eleve'){
     msg.className = 'msg ok'; msg.textContent = 'Ouverture de Telegram… Touche « Démarrer », puis « Partager mon numéro ».';
-    location.href = rep.lien; return;
+    ouvrirTelegram(rep.lien); return;
   }
   // Parent : on prépare un message WhatsApp vers SON numéro, avec le lien du bot
   const texte = `Bonjour, c'est ${infosCompte.nom}. Je me suis inscrit(e) sur Toile, le réseau social des élèves. ` +
     `Comme j'ai moins de 18 ans, il faut ton accord. Ouvre ce lien sur ton téléphone (il faut Telegram), puis touche « Partager mon numéro » : ${rep.lien}\n(Le lien marche 3 jours.)`;
   const num = (infosCompte.tuteur || '').replace(/\D/g, '');
   msg.className = 'msg ok'; msg.textContent = 'WhatsApp va s\'ouvrir avec le message pour ton parent : il te reste à l\'envoyer.';
-  location.href = `https://wa.me/${num}?text=${encodeURIComponent(texte)}`;
+  ouvrirAppli(`whatsapp://send?phone=${num}&text=${encodeURIComponent(texte)}`, `https://wa.me/${num}?text=${encodeURIComponent(texte)}`);
 });
 // Quand on revient de Telegram, on rafraîchit l'état « vérifié »
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#v-compte').hidden) afficherCompte(); });
@@ -458,7 +474,8 @@ $('#m-sortir').onclick = async () => { memo.set('compte', ''); await sb.auth.sig
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 const m = location.hash.match(/^#nouveau-code=([A-Za-z0-9_-]+)$/);   // arrivée depuis le bouton du bot
 if (m){ jetonNouveau = m[1]; history.replaceState(null, '', location.pathname); voir('nouveau'); }
-else sb.auth.getSession().then(({ data }) => data.session ? afficherCompte() : voir('accueil'));
+// Déjà connecté : on va directement sur la carte (sauf si on a demandé « Mon compte »)
+else sb.auth.getSession().then(({ data }) => data.session ? (location.hash === '#compte' ? afficherCompte() : location.replace('carte.html')) : voir('accueil'));
 })();
 </script>
 </body>
