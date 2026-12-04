@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Toile</title>
 <meta name="theme-color" content="#0d0a17">
+<!-- Police chargée sans bloquer l'affichage (sur une 4G lente, la page s'affiche d'abord) -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 /* TOILE — vraie appli, étape 3 : inscription, connexion, numéro du parent, vérification par le bot Telegram.
    Même style que la maquette : nuit violette, vert, rose, doré. Thème clair possible. */
@@ -212,7 +213,8 @@ input,select{width:100%;height:50px;border-radius:12px;border:1px solid var(--li
   <p class="aide" id="chargement" style="text-align:center;margin-top:30px">Chargement…</p>
 </main>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+<!-- Bibliothèque Supabase servie par notre propre site (plus rapide, et gardée dans le téléphone) -->
+<script src="supabase-2.49.4.min.js"></script>
 <script src="config.js"></script>
 <script>
 (() => {
@@ -227,6 +229,16 @@ const emailDe = num => `${num}@tel.toile.invalid`;     // identifiant interne, a
 function age(dateTxt){ const n = new Date(dateTxt + 'T00:00:00'); if (isNaN(n)) return null;
   const a = new Date(); let x = a.getFullYear() - n.getFullYear(); const m = a.getMonth() - n.getMonth();
   if (m < 0 || (m === 0 && a.getDate() < n.getDate())) x--; return x; }
+// Si Internet est trop lent, on arrête d'attendre au bout de 25 s (au lieu de tourner sans fin)
+const LENT = { lent: true };
+const avecDelai = (promesse, ms = 25000) =>
+  Promise.race([promesse, new Promise(r => setTimeout(() => r({ data: null, error: LENT }), ms))]);
+async function reponseDe(data, error){
+  if (error === LENT) return { ok: false, message: 'Connexion trop lente. Vérifie ta 4G ou ton Wi-Fi, puis réessaie.' };
+  let rep = data;
+  if (error && error.context && error.context.json){ try { rep = await error.context.json(); } catch(_){} }
+  return rep || { ok: false, message: 'Pas de connexion Internet. Réessaie.' };
+}
 const NIVEAUX = {college:'Collège', lycee_general:'Lycée général', technique_pro:'Technique ou professionnel', bts:'BTS', universite:'Université', autre:'Autre'};
 
 /* ================= CONNEXION À LA BASE ================= */
@@ -315,17 +327,16 @@ $('#f-inscription').addEventListener('submit', async e => {
   if (err){ msg.className = 'msg ko'; msg.textContent = err; return; }
   if (etape < 3){ etape++; montrerEtape(); return; }
   // Envoi au serveur : c'est LUI qui vérifie tout et crée le compte
-  const btn = $('#i-suiv'); btn.disabled = true; msg.className = 'msg'; msg.textContent = 'Création du compte…';
+  const btn = $('#i-suiv'); btn.disabled = true; msg.className = 'msg'; msg.textContent = 'Création du compte… (quelques secondes)';
   const tel = numeroCI($('#i-tel').value), code = $('#i-code').value;
-  const { data, error } = await sb.functions.invoke('toile-compte', { body: {
+  const { data, error } = await avecDelai(sb.functions.invoke('toile-compte', { body: {
     action: 'inscrire', nom: $('#i-nom').value, telephone: tel, code, date_naissance: $('#i-naiss').value,
     niveau: $('#i-niveau').value, etablissement: $('#i-etab').value, ville: $('#i-ville').value,
     filiere: $('#i-fil').value, classe: $('#i-classe').value,
     tuteur_nom: $('#bloc-parent').hidden ? '' : $('#i-tnom').value, tuteur_tel: $('#bloc-parent').hidden ? '' : $('#i-ttel').value,
-    parrain: $('#i-parr').value, accepte: $('#i-ok').checked } });
-  let rep = data;
-  if (error && error.context && error.context.json){ try { rep = await error.context.json(); } catch(_){} }
-  if (!rep || !rep.ok){ btn.disabled = false; msg.className = 'msg ko'; msg.textContent = (rep && rep.message) || 'Pas de connexion Internet. Réessaie.'; return; }
+    parrain: $('#i-parr').value, accepte: $('#i-ok').checked } }));
+  const rep = await reponseDe(data, error);
+  if (!rep.ok){ btn.disabled = false; msg.className = 'msg ko'; msg.textContent = rep.message; return; }
   const { error: eC } = await sb.auth.signInWithPassword({ email: emailDe(tel), password: code });
   btn.disabled = false;
   if (eC){ msg.className = 'msg ok'; msg.textContent = 'Compte créé ! Connecte-toi.'; voir('connexion'); return; }
@@ -336,10 +347,8 @@ $('#i-naiss').addEventListener('change', () => { const a = age($('#i-naiss').val
 /* ================= APPELS AU SERVEUR ================= */
 // Appelle une fonction serveur et renvoie toujours { ok, message, ... }
 async function appel(fonction, corps){
-  const { data, error } = await sb.functions.invoke(fonction, { body: corps });
-  let rep = data;
-  if (error && error.context && error.context.json){ try { rep = await error.context.json(); } catch(_){} }
-  return rep || { ok: false, message: 'Pas de connexion Internet. Réessaie.' };
+  const { data, error } = await avecDelai(sb.functions.invoke(fonction, { body: corps }));
+  return reponseDe(data, error);
 }
 
 /* ================= CODE OUBLIÉ (bot Telegram) ================= */
@@ -408,15 +417,26 @@ $('#m-actions').addEventListener('click', async e => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#v-compte').hidden) afficherCompte(); });
 
 /* ================= MON COMPTE ================= */
+// Pour aller vite : on montre tout de suite le profil gardé dans le téléphone,
+// puis on le met à jour dès que la base répond.
 async function afficherCompte(){
   voir('compte');
-  const { data: { user } } = await sb.auth.getUser();
-  if (!user) return voir('accueil');
-  const [{ data: p, error: e1 }, { data: pr }] = await Promise.all([
-    sb.from('profils').select('nom, niveau, filiere, classe, code_parrainage, verifie, etablissements(nom, ville)').eq('id', user.id).maybeSingle(),
-    sb.from('profils_prives').select('telephone, telephone_verifie, date_naissance, tuteur_nom, tuteur_tel, tuteur_valide').eq('id', user.id).maybeSingle()
-  ]);
-  if (e1 || !p){ $('#m-msg').textContent = 'Impossible de lire ton profil pour le moment. Réessaie plus tard.'; return; }
+  const { data: { session } } = await sb.auth.getSession();     // lu dans le téléphone, sans Internet
+  if (!session) return voir('accueil');
+  const uid = session.user.id;
+  try { const c = JSON.parse(memo.get('compte') || 'null'); if (c && c.uid === uid && c.p) dessinerCompte(c.p, c.pr); } catch(_){}
+  const [{ data: p, error: e1 }, { data: pr }] = await avecDelai(Promise.all([
+    sb.from('profils').select('nom, niveau, filiere, classe, code_parrainage, verifie, etablissements(nom, ville)').eq('id', uid).maybeSingle(),
+    sb.from('profils_prives').select('telephone, telephone_verifie, date_naissance, tuteur_nom, tuteur_tel, tuteur_valide').eq('id', uid).maybeSingle()
+  ]), 20000).then(r => Array.isArray(r) ? r : [{ error: LENT }, {}]);
+  if (e1 || !p){
+    if (e1 && e1.code === 'PGRST301'){ await sb.auth.signOut(); return voir('accueil'); }   // session expirée
+    $('#m-msg').className = 'msg ko'; $('#m-msg').textContent = 'Connexion lente : ton profil sera mis à jour dès que possible.'; return;
+  }
+  memo.set('compte', JSON.stringify({ uid, p, pr }));
+  dessinerCompte(p, pr);
+}
+function dessinerCompte(p, pr){
   $('#m-msg').textContent = '';
   const ini = p.nom.split(/\s+/).slice(0, 2).map(m => m[0]).join('').toUpperCase();
   $('#m-av').textContent = ini; $('#m-nom').textContent = p.nom;
@@ -432,9 +452,10 @@ async function afficherCompte(){
   $('#m-lignes').innerHTML = h;
   boutonsVerif(p, pr);
 }
-$('#m-sortir').onclick = async () => { await sb.auth.signOut(); voir('accueil'); };
+$('#m-sortir').onclick = async () => { memo.set('compte', ''); await sb.auth.signOut(); voir('accueil'); };
 
 /* ================= DÉMARRAGE ================= */
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 const m = location.hash.match(/^#nouveau-code=([A-Za-z0-9_-]+)$/);   // arrivée depuis le bouton du bot
 if (m){ jetonNouveau = m[1]; history.replaceState(null, '', location.pathname); voir('nouveau'); }
 else sb.auth.getSession().then(({ data }) => data.session ? afficherCompte() : voir('accueil'));

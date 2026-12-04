@@ -1,0 +1,27 @@
+// TOILE — petit « service worker » : garde l'appli dans le téléphone pour qu'elle
+// s'ouvre vite, même avec une 4G faible. Les données (base Supabase) ne sont JAMAIS gardées ici.
+const CACHE = 'toile-v1';
+const FICHIERS = ['./', './index.html', './config.js', './supabase-2.49.4.min.js'];
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FICHIERS)).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    .then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', e => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return;   // seulement nos propres fichiers
+  if (url.pathname.endsWith('.min.js')) {            // bibliothèque (ne change jamais) : depuis le téléphone
+    e.respondWith(caches.match(e.request).then(r => r || fetch(e.request)));
+    return;
+  }
+  // Page et réglages : on essaie Internet (pour avoir la dernière version), sinon la copie du téléphone
+  e.respondWith(
+    fetch(e.request).then(r => {
+      if (r.ok) { const copie = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copie)); }
+      return r;
+    }).catch(() => caches.match(e.request).then(r => r || caches.match('./index.html')))
+  );
+});
