@@ -99,7 +99,8 @@ const masquerTel = t => t ? t.replace(/^(\d{2})(\d{2})\d{4}(\d{2})$/, '$1 $2 •
 function phrase(e){
   const m = String(e?.message || e || '');
   if (m.includes('RESERVE_ADMIN')) return 'Réservé à l\'administrateur.';
-  if (m.includes('PAS_SOI_MEME')) return 'Tu ne peux pas suspendre ton propre compte.';
+  if (m.includes('PAS_SOI_MEME')) return 'Impossible sur ton propre compte.';
+  if (m.includes('PAS_ADMIN')) return 'On ne peut pas changer le rôle d\'un administrateur.';
   if (/fetch|network|Failed/i.test(m)) return 'Pas de connexion Internet. Réessaie.';
   return 'Ça n\'a pas marché : ' + m;
 }
@@ -137,7 +138,7 @@ async function compterSignalements(){
 
 /* ================= TABLEAU ================= */
 async function tableau(){
-  const { data: c, error } = await sb.rpc('admin_chiffres');
+  const [{ data: c, error }, { data: nbProfs }] = await Promise.all([sb.rpc('admin_chiffres'), sb.rpc('admin_nb_profs')]);
   if (error) throw error;
   compterSignalements();
   const T = (n, lab, alerte) => `<div class="tuile ${alerte && n ? 'alerte' : ''}"><b>${n}</b><span>${lab}</span></div>`;
@@ -148,7 +149,7 @@ async function tableau(){
     <h2>Membres</h2>
     <div class="tuiles">${T(c.membres, 'inscrits')}${T(c.nouveaux_7j, 'nouveaux (7 jours)')}${T(c.verifies, 'numéros vérifiés')}
       ${T(c.mineurs, 'mineurs')}${T(c.parents_ok, 'accords parent validés')}${T(c.parents_attente, 'accords parent en attente', true)}
-      ${T(c.suspendus, 'comptes suspendus', true)}${T(c.etablissements, 'établissements')}</div>
+      ${T(nbProfs ?? 0, 'profs')}${T(c.suspendus, 'comptes suspendus', true)}${T(c.etablissements, 'établissements')}</div>
     <h2>Activité</h2>
     <div class="tuiles">${T(c.publications, 'publications')}${T(c.reponses, 'réponses')}${T(c.pubs_24h, 'messages (24 h)')}
       ${T(c.jaimes, 'j\'aime')}${T(c.signal_ouverts, 'signalements à traiter', true)}${T(c.masquees, 'publications masquées', true)}</div>
@@ -208,7 +209,7 @@ async function membres(){
   const priv = {}; (PR || []).forEach(p => priv[p.id] = p);
   C.innerHTML = `<div class="outils"><input id="rech" type="search" placeholder="Chercher un nom, une classe, un établissement…" value="${esc(rechMembre)}" aria-label="Chercher">
     <select id="fM" aria-label="Filtrer"><option value="tous">Tous</option><option value="nonverif">Numéro non vérifié</option>
-      <option value="parent">Accord parent en attente</option><option value="mineurs">Mineurs</option><option value="suspendus">Suspendus</option></select></div>
+      <option value="parent">Accord parent en attente</option><option value="profs">Profs</option><option value="mineurs">Mineurs</option><option value="suspendus">Suspendus</option></select></div>
     <div id="lm"></div>`;
   const dessiner = () => {
     const r = rechMembre.trim().toLowerCase();
@@ -217,6 +218,7 @@ async function membres(){
       if (r && !`${m.nom} ${m.classe || ''} ${m.filiere || ''} ${et?.nom || ''} ${et?.ville || ''}`.toLowerCase().includes(r)) return false;
       if (filtreMembre === 'nonverif') return !p.telephone_verifie;
       if (filtreMembre === 'parent') return p.tuteur_tel && !p.tuteur_valide;
+      if (filtreMembre === 'profs') return m.role === 'prof';
       if (filtreMembre === 'mineurs') return age !== null && age < 18;
       if (filtreMembre === 'suspendus') return m.statut === 'suspendu';
       return true;
@@ -237,6 +239,7 @@ async function membres(){
         <div class="actions">
           <button class="btn ${p.telephone_verifie ? '' : 'ok'}" data-a="verifier" data-id="${m.id}" data-q="eleve" data-v="${!p.telephone_verifie}">${p.telephone_verifie ? 'Annuler la vérification' : 'Vérifier le numéro à la main'}</button>
           ${mineur && p.tuteur_tel ? `<button class="btn ${p.tuteur_valide ? '' : 'ok'}" data-a="verifier" data-id="${m.id}" data-q="tuteur" data-v="${!p.tuteur_valide}">${p.tuteur_valide ? 'Retirer l\'accord parent' : 'Valider l\'accord du parent'}</button>` : ''}
+          ${m.id !== MOI && m.role !== 'admin' ? `<button class="btn ${m.role === 'prof' ? '' : 'ok'}" data-a="role" data-id="${m.id}" data-v="${m.role === 'prof' ? 'eleve' : 'prof'}">${m.role === 'prof' ? 'Retirer le rôle prof' : '🎓 Nommer prof'}</button>` : ''}
           ${m.id !== MOI ? `<button class="btn ${m.statut === 'suspendu' ? 'ok' : 'ko'}" data-a="suspendre" data-id="${m.id}" data-v="${m.statut !== 'suspendu'}">${m.statut === 'suspendu' ? 'Réactiver' : 'Suspendre'}</button>` : ''}
         </div></div>`; }).join('') : '<div class="vide">Personne ne correspond.</div>');
   };
@@ -275,6 +278,10 @@ C.addEventListener('click', async e => {
     ok = await rpc('admin_suspendre', { p_id: id, suspendre: oui }, b);
   }
   if (a === 'verifier') ok = await rpc('admin_verifier', { p_id: id, quoi: q, valeur: oui }, b);
+  if (a === 'role'){
+    if (v === 'prof' && !confirm('Nommer cette personne prof ? Fais-le seulement si tu as vérifié qu\'elle enseigne vraiment (carte professionnelle, établissement).')) return;
+    ok = await rpc('admin_role', { p_id: id, nouveau: v }, b);
+  }
   if (a === 'traiter') ok = await rpc('admin_traiter', { s_id: Number(id), decision: v }, b);
   if (ok){ toast('C\'est fait ✓'); const y = scrollY; await ({tableau, signal, membres, pubs})[onglet](); scrollTo(0, y); }
 });
