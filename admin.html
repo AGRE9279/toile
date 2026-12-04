@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Toile — Administration</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" media="print" onload="this.media='all'">
+<style>
+:root{color-scheme:dark;--bg:#0d0a17;--pan:#151025;--pan2:#1d1633;--ligne:#2b2245;--ink:#f1edff;--mute:#a99fca;
+  --vio:#8b5cf6;--vio2:#b79bff;--vert:#34d399;--rose:#f472b6;--or:#fbbf24;--ko:#ff7b8a;--bord:#3a2e60}
+:root[data-mode=clair]{color-scheme:light;--bg:#f5f2fc;--pan:#ffffff;--pan2:#f0ebfb;--ligne:#e0d8f2;--ink:#1d1433;--mute:#5f5679;
+  --vio:#7c3aed;--vio2:#6d28d9;--vert:#047857;--rose:#db2777;--or:#b45309;--ko:#be123c;--bord:#cfc3ee}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Nunito,system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}
+header{position:sticky;top:0;z-index:5;background:var(--pan);border-bottom:1px solid var(--ligne);padding:10px 14px 0}
+.haut{display:flex;align-items:center;gap:10px}
+.haut h1{font-size:18px;margin:0;flex:1}
+.haut a{color:var(--vio2);text-decoration:none;font-weight:700;font-size:14px;padding:8px 0}
+nav{display:flex;gap:4px;overflow-x:auto;margin-top:8px;scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+nav button{background:none;border:0;border-bottom:3px solid transparent;padding:10px 12px;font-weight:700;color:var(--mute);white-space:nowrap;cursor:pointer}
+nav button[aria-selected=true]{color:var(--ink);border-color:var(--vio)}
+.pastille{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:var(--rose);color:#fff;font-size:12px;margin-left:4px;text-align:center}
+main{max-width:900px;margin:0 auto;padding:14px}
+h2{font-size:16px;margin:22px 0 8px}
+h2:first-child{margin-top:4px}
+.tuiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.tuile{background:var(--pan);border:1px solid var(--ligne);border-radius:14px;padding:12px}
+.tuile b{display:block;font-size:26px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.tuile span{color:var(--mute);font-size:13px}
+.tuile.alerte{border-color:var(--rose)}
+.graph{background:var(--pan);border:1px solid var(--ligne);border-radius:14px;padding:14px 12px 8px}
+.barres{display:flex;align-items:flex-end;gap:2px;height:140px;border-bottom:1px solid var(--ligne)}
+.barre{flex:1;height:100%;display:flex;align-items:flex-end;cursor:default;position:relative}
+.barre i{display:block;width:100%;background:var(--vio);border-radius:4px 4px 0 0;min-height:0}
+.barre:hover i,.barre:focus i{background:var(--vio2)}
+.barre .bulle{position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);font-size:12px;padding:3px 7px;border-radius:6px;white-space:nowrap;display:none;pointer-events:none}
+.barre:hover .bulle,.barre:focus .bulle{display:block}
+.axe{display:flex;justify-content:space-between;color:var(--mute);font-size:12px;padding-top:4px}
+.liste{background:var(--pan);border:1px solid var(--ligne);border-radius:14px;overflow:hidden}
+.ligne{display:flex;gap:10px;align-items:center;padding:10px 12px;border-top:1px solid var(--ligne)}
+.ligne:first-child{border-top:0}
+.ligne .q{flex:1;min-width:0}
+.ligne small{display:block;color:var(--mute);font-size:13px}
+.ligne .n{font-weight:800;font-variant-numeric:tabular-nums}
+.carte{background:var(--pan);border:1px solid var(--ligne);border-radius:14px;padding:12px;margin-bottom:10px}
+.carte.masquee{opacity:.7;border-style:dashed}
+.carte .meta{color:var(--mute);font-size:13px}
+.carte .texte{margin:6px 0;white-space:pre-wrap;word-break:break-word}
+.carte img{max-width:100%;max-height:220px;border-radius:10px;display:block;margin:6px 0}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.btn{border:1px solid var(--bord);background:var(--pan2);border-radius:10px;padding:8px 12px;font-weight:700;cursor:pointer;min-height:40px}
+.btn.ko{border-color:var(--ko);color:var(--ko)}
+.btn.ok{border-color:var(--vert);color:var(--vert)}
+.btn:disabled{opacity:.5;cursor:wait}
+.etiq{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:8px;border:1px solid var(--bord);margin-right:4px}
+.etiq.ko{border-color:var(--ko);color:var(--ko)}
+.etiq.ok{border-color:var(--vert);color:var(--vert)}
+.etiq.or{border-color:var(--or);color:var(--or)}
+.outils{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.outils input,.outils select{background:var(--pan);border:1px solid var(--bord);border-radius:10px;padding:9px 12px;min-height:42px}
+.outils input{flex:1;min-width:180px}
+.vide{color:var(--mute);text-align:center;padding:28px 10px}
+.aide{color:var(--mute);font-size:13px;margin:0 0 12px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:700;z-index:20;max-width:90vw}
+#porte{padding:60px 20px;text-align:center;color:var(--mute)}
+</style>
+</head>
+<body>
+<header>
+  <div class="haut"><h1>🛡️ Administration Toile</h1><a href="carte.html">← Carte</a></div>
+  <nav role="tablist" hidden>
+    <button role="tab" data-o="tableau" aria-selected="true">Tableau</button>
+    <button role="tab" data-o="signal" aria-selected="false">Signalements<span class="pastille" id="nbSig" hidden></span></button>
+    <button role="tab" data-o="membres" aria-selected="false">Membres</button>
+    <button role="tab" data-o="pubs" aria-selected="false">Publications</button>
+  </nav>
+</header>
+<main id="contenu"><div id="porte">Chargement…</div></main>
+<div id="toast" hidden></div>
+
+<script src="config.js"></script>
+<script src="supabase-2.49.4.min.js"></script>
+<script>
+(async () => {
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let toastT; function toast(m){ const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 3000); }
+try { if (localStorage.getItem('toile.theme') === 'clair') document.documentElement.dataset.mode = 'clair'; } catch(e){}
+const MOTIFS = {harcelement:'Harcèlement', contenu_choquant:'Contenu choquant', arnaque:'Arnaque', copie:'Copie', spam:'Spam', autre:'Autre'};
+const NIVEAUX = {college:'Collège', lycee_general:'Lycée général', technique_pro:'Technique ou pro', bts:'BTS', universite:'Université', autre:'Autre'};
+const date = d => new Date(d).toLocaleString('fr-FR', {day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit'});
+const ageDe = n => { if (!n) return null; const d = new Date(n), a = new Date(); let x = a.getFullYear() - d.getFullYear(); if (a < new Date(a.getFullYear(), d.getMonth(), d.getDate())) x--; return x; };
+const masquerTel = t => t ? t.replace(/^(\d{2})(\d{2})\d{4}(\d{2})$/, '$1 $2 •• •• $3') : '';
+function phrase(e){
+  const m = String(e?.message || e || '');
+  if (m.includes('RESERVE_ADMIN')) return 'Réservé à l\'administrateur.';
+  if (m.includes('PAS_SOI_MEME')) return 'Tu ne peux pas suspendre ton propre compte.';
+  if (/fetch|network|Failed/i.test(m)) return 'Pas de connexion Internet. Réessaie.';
+  return 'Ça n\'a pas marché : ' + m;
+}
+
+/* ---- Connexion : il faut être connecté ET administrateur ---- */
+const cfg = window.TOILE_CONFIG;
+const sb = window.supabase.createClient(cfg.url, cfg.cle, { db: { schema: 'toile' } });
+const { data: { session } } = await sb.auth.getSession();
+if (!session){ location.replace('index.html'); return; }
+const MOI = session.user.id;
+const { data: moi } = await sb.from('profils').select('role').eq('id', MOI).maybeSingle();
+if (moi?.role !== 'admin'){ $('#porte').innerHTML = 'Cette page est réservée à l\'administrateur de Toile.<br><br><a href="carte.html" style="color:var(--vio2)">Retour à la carte</a>'; return; }
+
+document.querySelector('nav').hidden = false;
+let onglet = 'tableau';
+const C = $('#contenu');
+document.querySelector('nav').onclick = e => { const b = e.target.closest('[data-o]'); if (b) aller(b.dataset.o); };
+function aller(o){
+  onglet = o;
+  document.querySelectorAll('nav [data-o]').forEach(b => b.setAttribute('aria-selected', b.dataset.o === o));
+  C.innerHTML = '<div id="porte">Chargement…</div>';
+  ({tableau, signal, membres, pubs})[o]().catch(e => { C.innerHTML = `<div class="vide">${esc(phrase(e))}</div>`; });
+}
+async function rpc(nom, args, bouton){
+  if (bouton) bouton.disabled = true;
+  const { error } = await sb.rpc(nom, args);
+  if (bouton) bouton.disabled = false;
+  if (error){ toast(phrase(error)); return false; }
+  return true;
+}
+async function compterSignalements(){
+  const { count } = await sb.from('signalements').select('id', { count: 'exact', head: true }).eq('statut', 'ouvert');
+  const p = $('#nbSig'); p.hidden = !count; p.textContent = count || '';
+}
+
+/* ================= TABLEAU ================= */
+async function tableau(){
+  const { data: c, error } = await sb.rpc('admin_chiffres');
+  if (error) throw error;
+  compterSignalements();
+  const T = (n, lab, alerte) => `<div class="tuile ${alerte && n ? 'alerte' : ''}"><b>${n}</b><span>${lab}</span></div>`;
+  const max = Math.max(1, ...c.par_jour.map(x => x.n));
+  const total14 = c.par_jour.reduce((s, x) => s + x.n, 0);
+  const jour = j => new Date(j + 'T12:00').toLocaleDateString('fr-FR', {day:'numeric', month:'short'});
+  C.innerHTML = `
+    <h2>Membres</h2>
+    <div class="tuiles">${T(c.membres, 'inscrits')}${T(c.nouveaux_7j, 'nouveaux (7 jours)')}${T(c.verifies, 'numéros vérifiés')}
+      ${T(c.mineurs, 'mineurs')}${T(c.parents_ok, 'accords parent validés')}${T(c.parents_attente, 'accords parent en attente', true)}
+      ${T(c.suspendus, 'comptes suspendus', true)}${T(c.etablissements, 'établissements')}</div>
+    <h2>Activité</h2>
+    <div class="tuiles">${T(c.publications, 'publications')}${T(c.reponses, 'réponses')}${T(c.pubs_24h, 'messages (24 h)')}
+      ${T(c.jaimes, 'j\'aime')}${T(c.signal_ouverts, 'signalements à traiter', true)}${T(c.masquees, 'publications masquées', true)}</div>
+    <h2>Publications par jour — 14 derniers jours (${total14} au total)</h2>
+    <div class="graph"><div class="barres" role="img" aria-label="Publications par jour sur 14 jours">
+      ${c.par_jour.map(x => `<div class="barre" tabindex="0"><i style="height:${x.n / max * 100}%"></i><span class="bulle">${jour(x.jour)} : ${x.n}</span></div>`).join('')}
+    </div><div class="axe"><span>${jour(c.par_jour[0].jour)}</span><span>Aujourd'hui</span></div></div>
+    <h2>Sujets les plus utilisés (30 jours)</h2>
+    ${c.top_sujets.length ? `<div class="liste">${c.top_sujets.map(s => `<div class="ligne"><span class="q">#${esc(s.nom)}</span><span class="n">${s.n}</span></div>`).join('')}</div>` : '<div class="vide">Aucun #sujet pour l\'instant.</div>'}
+    <h2>Établissements les plus représentés</h2>
+    ${c.top_etabs.length ? `<div class="liste">${c.top_etabs.map(s => `<div class="ligne"><span class="q">${esc(s.nom)}</span><span class="n">${s.n} membre${s.n > 1 ? 's' : ''}</span></div>`).join('')}</div>` : '<div class="vide">Aucun établissement.</div>'}`;
+}
+
+/* ================= SIGNALEMENTS ================= */
+let filtreSig = 'ouvert';
+async function signal(){
+  let q = sb.from('signalements').select('*').order('cree_le', { ascending: false }).limit(200);
+  if (filtreSig !== 'tous') q = q.eq('statut', filtreSig);
+  const { data: S, error } = await q; if (error) throw error;
+  const idsPub = [...new Set(S.map(s => s.publication_id).filter(Boolean))];
+  const pubs = {}; if (idsPub.length){ const { data } = await sb.from('publications').select('id, auteur_id, texte, photo_url, statut').in('id', idsPub); (data || []).forEach(p => pubs[p.id] = p); }
+  const idsPers = [...new Set(S.flatMap(s => [s.auteur_id, s.profil_id, pubs[s.publication_id]?.auteur_id]).filter(Boolean))];
+  const pers = {}; if (idsPers.length){ const { data } = await sb.from('profils').select('id, nom, statut').in('id', idsPers); (data || []).forEach(p => pers[p.id] = p); }
+  const nom = id => esc(pers[id]?.nom || 'Inconnu');
+  compterSignalements();
+  C.innerHTML = `<p class="aide">Une publication signalée par 3 personnes différentes est masquée automatiquement en attendant ta décision.</p>
+    <div class="outils"><select id="fSig" aria-label="Filtrer">
+      <option value="ouvert">À traiter</option><option value="traite">Traités</option><option value="rejete">Rejetés</option><option value="tous">Tous</option></select></div>
+    ${S.length ? S.map(s => {
+      const p = pubs[s.publication_id], cible = p ? p.auteur_id : s.profil_id, cp = pers[cible];
+      return `<div class="carte" data-s="${s.id}">
+        <div><span class="etiq ko">${MOTIFS[s.motif] || esc(s.motif)}</span>${s.statut !== 'ouvert' ? `<span class="etiq">${s.statut === 'traite' ? 'Traité' : 'Rejeté'}</span>` : ''}
+          ${p ? '<span class="etiq">Publication</span>' : '<span class="etiq">Profil</span>'}</div>
+        <div class="meta">Signalé par ${nom(s.auteur_id)} · ${date(s.cree_le)}</div>
+        ${s.details ? `<div class="texte">« ${esc(s.details)} »</div>` : ''}
+        <div class="meta" style="margin-top:6px">Visé : <b style="color:var(--ink)">${nom(cible)}</b>${cp?.statut === 'suspendu' ? ' <span class="etiq ko">suspendu</span>' : ''}</div>
+        ${p ? `<div class="carte ${p.statut === 'masquee' ? 'masquee' : ''}" style="margin:8px 0 0">${p.statut === 'masquee' ? '<span class="etiq or">Masquée</span>' : ''}
+          <div class="texte">${esc(p.texte)}</div>${p.photo_url ? `<img src="${esc(p.photo_url)}" alt="" loading="lazy">` : ''}</div>` : (s.publication_id ? '<div class="meta">(publication supprimée)</div>' : '')}
+        <div class="actions">
+          ${p ? `<button class="btn ${p.statut === 'masquee' ? 'ok' : 'ko'}" data-a="masquer" data-id="${p.id}" data-v="${p.statut !== 'masquee'}">${p.statut === 'masquee' ? 'Rétablir la publication' : 'Masquer la publication'}</button>` : ''}
+          ${cible && cible !== MOI ? `<button class="btn ${cp?.statut === 'suspendu' ? 'ok' : 'ko'}" data-a="suspendre" data-id="${cible}" data-v="${cp?.statut !== 'suspendu'}">${cp?.statut === 'suspendu' ? 'Réactiver le compte' : 'Suspendre le compte'}</button>` : ''}
+          ${s.statut === 'ouvert'
+            ? `<button class="btn ok" data-a="traiter" data-id="${s.id}" data-v="traite">✓ Traité</button><button class="btn" data-a="traiter" data-id="${s.id}" data-v="rejete">Rien d'anormal</button>`
+            : `<button class="btn" data-a="traiter" data-id="${s.id}" data-v="ouvert">Rouvrir</button>`}
+        </div></div>`; }).join('') : `<div class="vide">${filtreSig === 'ouvert' ? '🎉 Aucun signalement à traiter.' : 'Rien ici.'}</div>`}`;
+  const f = $('#fSig'); f.value = filtreSig; f.onchange = () => { filtreSig = f.value; aller('signal'); };
+}
+
+/* ================= MEMBRES ================= */
+let rechMembre = '', filtreMembre = 'tous';
+async function membres(){
+  const [{ data: M, error }, { data: PR }] = await Promise.all([
+    sb.from('profils').select('id, nom, niveau, filiere, classe, role, statut, cree_le, etablissements(nom, ville)').order('cree_le', { ascending: false }).limit(1000),
+    sb.from('profils_prives').select('id, telephone, date_naissance, tuteur_nom, tuteur_tel, tuteur_valide, telephone_verifie').limit(1000)
+  ]);
+  if (error) throw error;
+  const priv = {}; (PR || []).forEach(p => priv[p.id] = p);
+  C.innerHTML = `<div class="outils"><input id="rech" type="search" placeholder="Chercher un nom, une classe, un établissement…" value="${esc(rechMembre)}" aria-label="Chercher">
+    <select id="fM" aria-label="Filtrer"><option value="tous">Tous</option><option value="nonverif">Numéro non vérifié</option>
+      <option value="parent">Accord parent en attente</option><option value="mineurs">Mineurs</option><option value="suspendus">Suspendus</option></select></div>
+    <div id="lm"></div>`;
+  const dessiner = () => {
+    const r = rechMembre.trim().toLowerCase();
+    const L = M.filter(m => {
+      const p = priv[m.id] || {}, et = m.etablissements, age = ageDe(p.date_naissance);
+      if (r && !`${m.nom} ${m.classe || ''} ${m.filiere || ''} ${et?.nom || ''} ${et?.ville || ''}`.toLowerCase().includes(r)) return false;
+      if (filtreMembre === 'nonverif') return !p.telephone_verifie;
+      if (filtreMembre === 'parent') return p.tuteur_tel && !p.tuteur_valide;
+      if (filtreMembre === 'mineurs') return age !== null && age < 18;
+      if (filtreMembre === 'suspendus') return m.statut === 'suspendu';
+      return true;
+    });
+    $('#lm').innerHTML = `<p class="aide">${L.length} membre${L.length > 1 ? 's' : ''}. Les numéros sont cachés : touche « Voir » seulement si tu dois appeler la personne.</p>` + (L.length ? L.map(m => {
+      const p = priv[m.id] || {}, et = m.etablissements, age = ageDe(p.date_naissance), mineur = age !== null && age < 18;
+      return `<div class="carte">
+        <div><b>${esc(m.nom)}</b> ${m.role === 'admin' ? '<span class="etiq or">admin</span>' : ''}${m.role === 'prof' ? '<span class="etiq">prof</span>' : ''}${m.statut === 'suspendu' ? '<span class="etiq ko">suspendu</span>' : ''}</div>
+        <div class="meta">${esc(m.filiere || NIVEAUX[m.niveau] || '')}${m.classe ? ' · ' + esc(m.classe) : ''}${et ? ' · ' + esc(et.nom + (et.ville ? ', ' + et.ville : '')) : ''}</div>
+        <div class="meta">Inscrit le ${date(m.cree_le)}${age !== null ? ` · ${age} ans` : ''}</div>
+        <div style="margin-top:6px">
+          <span class="etiq ${p.telephone_verifie ? 'ok' : 'ko'}">${p.telephone_verifie ? '✓ Numéro vérifié' : 'Numéro non vérifié'}</span>
+          ${mineur ? `<span class="etiq ${p.tuteur_valide ? 'ok' : 'or'}">${p.tuteur_valide ? '✓ Parent d\'accord' : 'Parent : en attente'}</span>` : ''}
+        </div>
+        ${p.telephone ? `<div class="meta" style="margin-top:6px">Élève : <span data-tel="${esc(p.telephone)}">${masquerTel(p.telephone)}</span>
+          ${mineur && p.tuteur_tel ? `<br>Parent : ${esc(p.tuteur_nom || '')} <span data-tel="${esc(p.tuteur_tel)}">${masquerTel(p.tuteur_tel)}</span>` : ''}
+          <button class="btn" style="min-height:32px;padding:3px 10px;margin-left:6px" data-a="voir">Voir</button></div>` : ''}
+        <div class="actions">
+          <button class="btn ${p.telephone_verifie ? '' : 'ok'}" data-a="verifier" data-id="${m.id}" data-q="eleve" data-v="${!p.telephone_verifie}">${p.telephone_verifie ? 'Annuler la vérification' : 'Vérifier le numéro à la main'}</button>
+          ${mineur && p.tuteur_tel ? `<button class="btn ${p.tuteur_valide ? '' : 'ok'}" data-a="verifier" data-id="${m.id}" data-q="tuteur" data-v="${!p.tuteur_valide}">${p.tuteur_valide ? 'Retirer l\'accord parent' : 'Valider l\'accord du parent'}</button>` : ''}
+          ${m.id !== MOI ? `<button class="btn ${m.statut === 'suspendu' ? 'ok' : 'ko'}" data-a="suspendre" data-id="${m.id}" data-v="${m.statut !== 'suspendu'}">${m.statut === 'suspendu' ? 'Réactiver' : 'Suspendre'}</button>` : ''}
+        </div></div>`; }).join('') : '<div class="vide">Personne ne correspond.</div>');
+  };
+  dessiner();
+  $('#rech').oninput = e => { rechMembre = e.target.value; dessiner(); };
+  const f = $('#fM'); f.value = filtreMembre; f.onchange = () => { filtreMembre = f.value; dessiner(); };
+}
+
+/* ================= PUBLICATIONS ================= */
+let filtrePub = 'toutes';
+async function pubs(){
+  let q = sb.from('publications').select('id, auteur_id, parent_id, texte, photo_url, statut, nb_jaime, nb_reponses, cree_le').order('cree_le', { ascending: false }).limit(150);
+  if (filtrePub === 'masquees') q = q.eq('statut', 'masquee');
+  const { data: L, error } = await q; if (error) throw error;
+  const ids = [...new Set(L.map(p => p.auteur_id))];
+  const pers = {}; if (ids.length){ const { data } = await sb.from('profils').select('id, nom').in('id', ids); (data || []).forEach(p => pers[p.id] = p); }
+  C.innerHTML = `<div class="outils"><select id="fP" aria-label="Filtrer"><option value="toutes">Les 150 plus récentes</option><option value="masquees">Masquées seulement</option></select></div>
+    ${L.length ? L.map(p => `<div class="carte ${p.statut === 'masquee' ? 'masquee' : ''}">
+      <div class="meta"><b style="color:var(--ink)">${esc(pers[p.auteur_id]?.nom || 'Inconnu')}</b> · ${date(p.cree_le)}${p.parent_id ? ' · réponse' : ''} · ♥ ${p.nb_jaime} · 💬 ${p.nb_reponses}
+        ${p.statut === 'masquee' ? ' <span class="etiq or">Masquée</span>' : ''}</div>
+      <div class="texte">${esc(p.texte)}</div>${p.photo_url ? `<img src="${esc(p.photo_url)}" alt="" loading="lazy">` : ''}
+      <div class="actions"><button class="btn ${p.statut === 'masquee' ? 'ok' : 'ko'}" data-a="masquer" data-id="${p.id}" data-v="${p.statut !== 'masquee'}">${p.statut === 'masquee' ? 'Rétablir' : 'Masquer'}</button></div>
+    </div>`).join('') : '<div class="vide">Aucune publication.</div>'}`;
+  const f = $('#fP'); f.value = filtrePub; f.onchange = () => { filtrePub = f.value; aller('pubs'); };
+}
+
+/* ================= ACTIONS (boutons) ================= */
+C.addEventListener('click', async e => {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  const { a, id, v, q } = b.dataset, oui = v === 'true';
+  if (a === 'voir'){ b.parentElement.querySelectorAll('[data-tel]').forEach(s => s.textContent = s.dataset.tel); b.remove(); return; }
+  let ok = false;
+  if (a === 'masquer') ok = await rpc('admin_masquer', { p_id: id, masquer: oui }, b);
+  if (a === 'suspendre'){
+    if (oui && !confirm('Suspendre ce compte ? La personne disparaîtra de la carte et ne pourra plus publier.')) return;
+    ok = await rpc('admin_suspendre', { p_id: id, suspendre: oui }, b);
+  }
+  if (a === 'verifier') ok = await rpc('admin_verifier', { p_id: id, quoi: q, valeur: oui }, b);
+  if (a === 'traiter') ok = await rpc('admin_traiter', { s_id: Number(id), decision: v }, b);
+  if (ok){ toast('C\'est fait ✓'); const y = scrollY; await ({tableau, signal, membres, pubs})[onglet](); scrollTo(0, y); }
+});
+
+aller('tableau');
+compterSignalements();
+})();
+</script>
+</body>
+</html>

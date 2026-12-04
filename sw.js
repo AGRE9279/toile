@@ -1,7 +1,7 @@
 // TOILE — petit « service worker » : garde l'appli dans le téléphone pour qu'elle
 // s'ouvre vite, même avec une 4G faible. Les données (base Supabase) ne sont JAMAIS gardées ici.
-const CACHE = 'toile-v3';
-const FICHIERS = ['./', './index.html', './carte.html', './config.js', './supabase-2.49.4.min.js'];
+const CACHE = 'toile-v4';
+const FICHIERS = ['./', './index.html', './carte.html','./admin.html', './config.js', './supabase-2.49.4.min.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FICHIERS)).then(() => self.skipWaiting()));

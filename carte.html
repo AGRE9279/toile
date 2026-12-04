@@ -1069,6 +1069,7 @@ const MENU = [
   ['Réglages', [['compte','Mon compte'], ['theme','Thème'], ['aide','Comment ça marche ?'], ['sortir','Se déconnecter']]]
 ];
 IC.compte = IC.profil;
+IC.admin = '<path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6Z"/><path d="m9 12 2 2 4-4"/>';
 IC.paiements = '<rect x="2" y="6" width="20" height="13" rx="3"/><path d="M2 10h20M6 15h4"/>';
 let menuActif = 'carte';
 const svgI = k => `<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]}</svg>`;
@@ -1076,7 +1077,7 @@ function rendreMenu(){
   const moi = P[MOI];
   $('#menu').innerHTML = `<div class="m-tete">${avatar(moi)}<div><b>${esc(moi.nom)}</b><span>${esc(moi.fil)}${moi.classe ? ' · ' + esc(moi.classe) : ''}${moi.etab ? ' · ' + esc(moi.etab) : ''}</span></div>
       <button class="fermer" id="menuFermer" aria-label="Fermer le menu">×</button></div>
-    ${MENU.map(([titre, items]) => `${titre ? `<h5>${titre}</h5>` : '<div style="height:10px"></div>'}${items.map(([k, lab]) =>
+    ${(moi.role === 'admin' ? [...MENU, ['Administration', [['admin','Tableau de bord admin']]]] : MENU).map(([titre, items]) => `${titre ? `<h5>${titre}</h5>` : '<div style="height:10px"></div>'}${items.map(([k, lab]) =>
       `<button class="m-item ${k === 'premium' ? 'prem' : ''}" data-menu="${k}" ${k === menuActif ? 'aria-current="page"' : ''}>${svgI(k)}${lab}${
         k === 'theme' ? `<span class="etat-t">${C === COUL.sombre ? 'Sombre' : 'Clair'}</span>` : ''}</button>`).join('')}`).join('')}`;
 }
@@ -1264,6 +1265,7 @@ async function actionMenu(k){
     }
     case 'aide': guide(); break;
     case 'compte': location.href = 'index.html#compte'; break;
+    case 'admin': location.href = 'admin.html'; break;
     case 'sortir': memo.set('compte', ''); await sb.auth.signOut(); location.replace('index.html'); break;
   }
 }
