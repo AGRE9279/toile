@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-/* TOILE — vraie appli, étape 3 : inscription, connexion, numéro du parent.
+/* TOILE — vraie appli, étape 3 : inscription, connexion, numéro du parent, vérification par le bot Telegram.
    Même style que la maquette : nuit violette, vert, rose, doré. Thème clair possible. */
 :root{color-scheme:dark;--bg:#0d0a17;--pan:#151025;--pan2:#1d1633;--ligne:#2b2245;--ink:#f1edff;--mute:#a99fca;
   --vio:#8b5cf6;--vio2:#b79bff;--vert:#34d399;--rose:#f472b6;--or:#fbbf24;--ko:#ff7b8a;--actif:#4a3c78}
@@ -52,7 +52,11 @@ input,select{width:100%;height:50px;border-radius:12px;border:1px solid var(--li
 .lignes{display:grid;gap:8px;margin-top:16px}
 .l{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;background:var(--pan2);border-radius:12px;padding:10px 12px;font-size:15px}
 .l span{color:var(--mute)}
-.l b{text-align:right}
+.l b{text-align:right;margin-left:auto}
+.actions{display:grid;gap:8px;margin-top:14px}
+.actions .btn{margin-top:0}
+.tg{background:#229ED9}
+.wa{background:#1fa855}
 .etat{font-size:13px;padding:2px 9px;border-radius:10px;white-space:nowrap}
 .etat.att{background:rgba(251,191,36,.15);color:var(--or)}
 .etat.ok{background:rgba(52,211,153,.15);color:var(--vert)}
@@ -100,11 +104,32 @@ input,select{width:100%;height:50px;border-radius:12px;border:1px solid var(--li
     <button class="lien" data-aller="inscription">Pas encore de compte ? Inscris-toi</button>
   </section>
 
-  <!-- ===== CODE OUBLIÉ (vérification Telegram : étape suivante) ===== -->
+  <!-- ===== CODE OUBLIÉ : on prouve son numéro avec le bot Telegram ===== -->
   <section id="v-oubli" class="carte" hidden>
     <h2>Code oublié</h2>
-    <p class="sous">Bientôt : tu pourras choisir un nouveau code en confirmant ton numéro sur Telegram. En attendant, demande à l'administrateur de Toile.</p>
+    <p class="sous">Le bot Telegram de Toile va confirmer que ce numéro est bien le tien. Ensuite, tu choisiras un nouveau code.</p>
+    <form id="f-oubli" novalidate>
+      <label for="o-tel">Ton numéro de téléphone</label>
+      <input id="o-tel" type="tel" inputmode="numeric" autocomplete="tel" placeholder="07 00 00 00 00">
+      <div class="aide">Il faut que Telegram soit installé avec ce même numéro.</div>
+      <button class="btn tg" type="submit">Continuer sur Telegram</button>
+      <p class="msg ko" id="o-msg" role="status"></p>
+    </form>
     <button class="btn second" data-aller="connexion">Retour</button>
+  </section>
+
+  <!-- ===== NOUVEAU CODE (on arrive ici depuis le bouton du bot) ===== -->
+  <section id="v-nouveau" class="carte" hidden>
+    <h2>Nouveau code secret</h2>
+    <p class="sous">Ton numéro est confirmé. Choisis ton nouveau code à 6 chiffres.</p>
+    <form id="f-nouveau" novalidate>
+      <label for="n-code">Nouveau code secret</label>
+      <input id="n-code" type="password" inputmode="numeric" autocomplete="new-password" maxlength="6" placeholder="••••••">
+      <label for="n-code2">Répète-le</label>
+      <input id="n-code2" type="password" inputmode="numeric" autocomplete="new-password" maxlength="6" placeholder="••••••">
+      <button class="btn" type="submit">Enregistrer mon code</button>
+      <p class="msg ko" id="n-msg" role="status"></p>
+    </form>
   </section>
 
   <!-- ===== INSCRIPTION (3 petites étapes) ===== -->
@@ -178,6 +203,7 @@ input,select{width:100%;height:50px;border-radius:12px;border:1px solid var(--li
   <section id="v-compte" class="carte" hidden>
     <div class="profil"><div class="av" id="m-av"></div><div><h2 id="m-nom"></h2><div class="aide" id="m-ecole"></div></div></div>
     <div class="lignes" id="m-lignes"></div>
+    <div class="actions" id="m-actions"></div>
     <p class="aide" style="margin-top:14px">La carte de Toile arrive à l'étape suivante : tes publications, tes j'aime et tes réponses, en direct.</p>
     <button class="btn second" id="m-sortir">Me déconnecter</button>
     <p class="msg ko" id="m-msg" role="status"></p>
@@ -307,6 +333,80 @@ $('#f-inscription').addEventListener('submit', async e => {
 });
 $('#i-naiss').addEventListener('change', () => { const a = age($('#i-naiss').value); $('#bloc-parent').hidden = !(a !== null && a < 18); });
 
+/* ================= APPELS AU SERVEUR ================= */
+// Appelle une fonction serveur et renvoie toujours { ok, message, ... }
+async function appel(fonction, corps){
+  const { data, error } = await sb.functions.invoke(fonction, { body: corps });
+  let rep = data;
+  if (error && error.context && error.context.json){ try { rep = await error.context.json(); } catch(_){} }
+  return rep || { ok: false, message: 'Pas de connexion Internet. Réessaie.' };
+}
+
+/* ================= CODE OUBLIÉ (bot Telegram) ================= */
+$('#f-oubli').addEventListener('submit', async e => {
+  e.preventDefault();
+  const msg = $('#o-msg'), btn = e.target.querySelector('button'); msg.className = 'msg ko';
+  const tel = numeroCI($('#o-tel').value);
+  if (!tel) return msg.textContent = 'Numéro invalide. Exemple : 07 00 00 00 00.';
+  btn.disabled = true; msg.textContent = '';
+  const rep = await appel('toile-telegram', { action: 'oubli', telephone: tel });
+  btn.disabled = false;
+  if (!rep.ok) return msg.textContent = rep.message;
+  memo.set('dernierTel', tel);
+  msg.className = 'msg ok'; msg.textContent = 'Ouverture de Telegram… Touche « Démarrer », puis « Partager mon numéro ».';
+  location.href = rep.lien;
+});
+
+/* ================= NOUVEAU CODE ================= */
+let jetonNouveau = '';
+$('#f-nouveau').addEventListener('submit', async e => {
+  e.preventDefault();
+  const msg = $('#n-msg'), btn = e.target.querySelector('button'); msg.className = 'msg ko';
+  const c = $('#n-code').value;
+  if (!/^\d{6}$/.test(c)) return msg.textContent = 'Le code secret doit avoir 6 chiffres.';
+  if (c !== $('#n-code2').value) return msg.textContent = 'Les deux codes ne sont pas pareils.';
+  btn.disabled = true; msg.textContent = '';
+  const rep = await appel('toile-telegram', { action: 'nouveau_code', jeton: jetonNouveau, code: c });
+  btn.disabled = false;
+  if (!rep.ok) return msg.textContent = rep.message;
+  $('#f-nouveau').reset();
+  await sb.auth.signOut();
+  voir('connexion');
+  $('#c-tel').value = rep.telephone || memo.get('dernierTel') || '';
+  $('#c-msg').className = 'msg ok'; $('#c-msg').textContent = '✅ Code changé ! Connecte-toi avec ton nouveau code.';
+});
+
+/* ================= VÉRIFICATIONS DANS « MON COMPTE » ================= */
+let infosCompte = null;      // nom + numéro du parent, pour le message WhatsApp
+function boutonsVerif(p, pr){
+  infosCompte = { nom: p.nom, tuteur: pr?.tuteur_tel || '' };
+  let h = '';
+  if (pr && !pr.telephone_verifie) h += `<button class="btn tg" data-verif="eleve">📱 Vérifier mon numéro sur Telegram</button>`;
+  if (pr?.tuteur_tel && !pr.tuteur_valide) h += `<button class="btn wa" data-verif="tuteur">👨‍👩‍👧 Envoyer le lien à mon parent</button>`;
+  if (h) h += `<p class="aide" style="margin:0">Pas de Telegram ? Demande à l'administrateur de Toile de vérifier ton compte.</p>`;
+  $('#m-actions').innerHTML = h;
+}
+$('#m-actions').addEventListener('click', async e => {
+  const b = e.target.closest('[data-verif]'); if (!b) return;
+  const msg = $('#m-msg'); msg.className = 'msg ko'; msg.textContent = '';
+  b.disabled = true;
+  const rep = await appel('toile-telegram', { action: 'lien', cible: b.dataset.verif });
+  b.disabled = false;
+  if (!rep.ok) return msg.textContent = rep.message;
+  if (b.dataset.verif === 'eleve'){
+    msg.className = 'msg ok'; msg.textContent = 'Ouverture de Telegram… Touche « Démarrer », puis « Partager mon numéro ».';
+    location.href = rep.lien; return;
+  }
+  // Parent : on prépare un message WhatsApp vers SON numéro, avec le lien du bot
+  const texte = `Bonjour, c'est ${infosCompte.nom}. Je me suis inscrit(e) sur Toile, le réseau social des élèves. ` +
+    `Comme j'ai moins de 18 ans, il faut ton accord. Ouvre ce lien sur ton téléphone (il faut Telegram), puis touche « Partager mon numéro » : ${rep.lien}\n(Le lien marche 3 jours.)`;
+  const num = (infosCompte.tuteur || '').replace(/\D/g, '');
+  msg.className = 'msg ok'; msg.textContent = 'WhatsApp va s\'ouvrir avec le message pour ton parent : il te reste à l\'envoyer.';
+  location.href = `https://wa.me/${num}?text=${encodeURIComponent(texte)}`;
+});
+// Quand on revient de Telegram, on rafraîchit l'état « vérifié »
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#v-compte').hidden) afficherCompte(); });
+
 /* ================= MON COMPTE ================= */
 async function afficherCompte(){
   voir('compte');
@@ -330,11 +430,14 @@ async function afficherCompte(){
   h += `<div class="l"><span>Mon code de parrainage</span><b class="code">${esc(p.code_parrainage || '')}</b></div>`;
   h += `<div class="l"><span>Gains et retraits</span><b>${pr?.telephone_verifie && (a >= 18 || pr?.tuteur_valide) ? etat(true, 'possibles', '') : etat(false, '', 'après vérification Telegram')}</b></div>`;
   $('#m-lignes').innerHTML = h;
+  boutonsVerif(p, pr);
 }
 $('#m-sortir').onclick = async () => { await sb.auth.signOut(); voir('accueil'); };
 
 /* ================= DÉMARRAGE ================= */
-sb.auth.getSession().then(({ data }) => data.session ? afficherCompte() : voir('accueil'));
+const m = location.hash.match(/^#nouveau-code=([A-Za-z0-9_-]+)$/);   // arrivée depuis le bouton du bot
+if (m){ jetonNouveau = m[1]; history.replaceState(null, '', location.pathname); voir('nouveau'); }
+else sb.auth.getSession().then(({ data }) => data.session ? afficherCompte() : voir('accueil'));
 })();
 </script>
 </body>
