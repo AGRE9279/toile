@@ -1,6 +1,6 @@
 // TOILE — petit « service worker » : garde l'appli dans le téléphone pour qu'elle
 // s'ouvre vite, même avec une 4G faible. Les données (base Supabase) ne sont JAMAIS gardées ici.
-const CACHE = 'toile-v8';
+const CACHE = 'toile-v9';
 const FICHIERS = ['./', './index.html', './carte.html','./admin.html', './config.js', './supabase-2.49.4.min.js'];
 
 self.addEventListener('install', e => {
@@ -19,7 +19,7 @@ self.addEventListener('fetch', e => {
   }
   // Page et réglages : on essaie Internet (pour avoir la dernière version), sinon la copie du téléphone
   e.respondWith(
-    fetch(e.request).then(r => {
+    fetch(url.href, { cache: 'no-cache' }).then(r => {   // no-cache : demande toujours à GitHub si la page a changé
       if (r.ok) { const copie = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copie)); }
       return r;
     }).catch(() => caches.match(e.request).then(r => r || caches.match('./index.html')))

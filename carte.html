@@ -1212,6 +1212,39 @@ sb.channel('toile-carte')
     toutRafraichir();
   })
   .subscribe();
+
+/* RATTRAPAGE : sur téléphone, le « direct » se coupe quand l'écran s'éteint ou qu'on change d'appli.
+   Au retour (et toutes les 2 minutes), on va chercher ce qui a été manqué : plus besoin d'actualiser. */
+let dernierCharge = Date.now(), rattrapeEnCours = false, cacheLe = 0;
+async function rattraper(){
+  if (rattrapeEnCours || !navigator.onLine) return; rattrapeEnCours = true;
+  try {
+    const depuis = new Date(dernierCharge - 15000).toISOString(); dernierCharge = Date.now();
+    const vus = POSTS.slice(-MAX_POSTS).map(p => p.id);
+    const [{ data: pr }, { data: pubs }, { data: maj }] = await Promise.all([
+      sb.from('profils').select(COLS_PROFIL).eq('statut', 'actif').gte('cree_le', depuis),
+      sb.from('publications').select(COLS_PUB).gte('cree_le', depuis).order('cree_le').limit(200),
+      vus.length ? sb.from('publications').select('id, nb_jaime, total_soutien, statut').in('id', vus) : Promise.resolve({ data: [] })]);
+    (pr || []).forEach(d => { if (!P[d.id]) noeudPersonne(personne(d)); });
+    (pubs || []).forEach(r => {
+      if (r.statut !== 'visible' || bloques.has(r.auteur_id) || !P[r.auteur_id]) return;
+      r.parent_id ? ajouterReponse(r) : ajouterPost(r, true);
+    });
+    (maj || []).forEach(r => {
+      if (r.statut !== 'visible') return enleverPost(r.id);
+      const p = postPar(r.id); if (p){ p.likes = r.nb_jaime; p.tips = r.total_soutien || 0; p.paye = p.tips > 0; }
+    });
+    if (maj){ const presents = new Set(maj.map(r => r.id)); vus.forEach(id => { if (!presents.has(id)) enleverPost(id); }); }
+    toutRafraichir();
+  } catch(e){ /* pas de réseau : on réessaiera */ }
+  rattrapeEnCours = false;
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) cacheLe = Date.now();
+  else if (Date.now() - cacheLe > 10000) rattraper();
+});
+addEventListener('online', rattraper);
+setInterval(() => { if (!document.hidden) rattraper(); }, 120000);
 // Toutes les minutes : les « il y a 3 min » se mettent à jour
 setInterval(() => { if (!document.hidden && !document.activeElement?.closest('form')) rendreFil(); }, 60000);
 
