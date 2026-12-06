@@ -76,6 +76,7 @@ h2:first-child{margin-top:4px}
   <nav role="tablist" hidden>
     <button role="tab" data-o="tableau" aria-selected="true">Tableau</button>
     <button role="tab" data-o="signal" aria-selected="false">Signalements<span class="pastille" id="nbSig" hidden></span></button>
+    <button role="tab" data-o="argent" aria-selected="false">Argent<span class="pastille" id="nbArg" hidden></span></button>
     <button role="tab" data-o="membres" aria-selected="false">Membres</button>
     <button role="tab" data-o="pubs" aria-selected="false">Publications</button>
   </nav>
@@ -95,11 +96,15 @@ const MOTIFS = {harcelement:'Harcèlement', contenu_choquant:'Contenu choquant',
 const NIVEAUX = {college:'Collège', lycee_general:'Lycée général', technique_pro:'Technique ou pro', bts:'BTS', universite:'Université', autre:'Autre'};
 const date = d => new Date(d).toLocaleString('fr-FR', {day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit'});
 const ageDe = n => { if (!n) return null; const d = new Date(n), a = new Date(); let x = a.getFullYear() - d.getFullYear(); if (a < new Date(a.getFullYear(), d.getMonth(), d.getDate())) x--; return x; };
-const masquerTel = t => t ? t.replace(/^(\d{2})(\d{2})\d{4}(\d{2})$/, '$1 $2 •• •• $3') : '';
+const dix = t => String(t || '').replace(/\D/g, '').slice(-10);
+const masquerTel = t => t ? dix(t).replace(/^(\d{2})(\d{2})\d{4}(\d{2})$/, '$1 $2 •• •• $3') : '';
+const telJoli = t => dix(t).replace(/(\d{2})(?=\d)/g, '$1 ');
 function phrase(e){
   const m = String(e?.message || e || '');
   if (m.includes('RESERVE_ADMIN')) return 'Réservé à l\'administrateur.';
   if (m.includes('PAS_SOI_MEME')) return 'Impossible sur ton propre compte.';
+  if (m.includes('NUMERO_INVALIDE')) return 'Numéro invalide : 10 chiffres, ex. 0501020304.';
+  if (m.includes('DEJA_TRAITE')) return 'Déjà traité (rafraîchis la page).';
   if (m.includes('PAS_ADMIN')) return 'On ne peut pas changer le rôle d\'un administrateur.';
   if (/fetch|network|Failed/i.test(m)) return 'Pas de connexion Internet. Réessaie.';
   return 'Ça n\'a pas marché : ' + m;
@@ -122,7 +127,7 @@ function aller(o){
   onglet = o;
   document.querySelectorAll('nav [data-o]').forEach(b => b.setAttribute('aria-selected', b.dataset.o === o));
   C.innerHTML = '<div id="porte">Chargement…</div>';
-  ({tableau, signal, membres, pubs})[o]().catch(e => { C.innerHTML = `<div class="vide">${esc(phrase(e))}</div>`; });
+  ({tableau, signal, argent, membres, pubs})[o]().catch(e => { C.innerHTML = `<div class="vide">${esc(phrase(e))}</div>`; });
 }
 async function rpc(nom, args, bouton){
   if (bouton) bouton.disabled = true;
@@ -130,6 +135,12 @@ async function rpc(nom, args, bouton){
   if (bouton) bouton.disabled = false;
   if (error){ toast(phrase(error)); return false; }
   return true;
+}
+async function compterArgent(){
+  const [{ count: a }, { count: b }] = await Promise.all([
+    sb.from('paiements').select('id', { count: 'exact', head: true }).eq('statut', 'en_attente'),
+    sb.from('retraits').select('id', { count: 'exact', head: true }).eq('statut', 'demande')]);
+  const p = $('#nbArg'), n = (a || 0) + (b || 0); p.hidden = !n; p.textContent = n || '';
 }
 async function compterSignalements(){
   const { count } = await sb.from('signalements').select('id', { count: 'exact', head: true }).eq('statut', 'ouvert');
@@ -196,6 +207,54 @@ async function signal(){
             : `<button class="btn" data-a="traiter" data-id="${s.id}" data-v="ouvert">Rouvrir</button>`}
         </div></div>`; }).join('') : `<div class="vide">${filtreSig === 'ouvert' ? '🎉 Aucun signalement à traiter.' : 'Rien ici.'}</div>`}`;
   const f = $('#fSig'); f.value = filtreSig; f.onchange = () => { filtreSig = f.value; aller('signal'); };
+}
+
+/* ================= ARGENT (paiements manuels MTN / Wave) ================= */
+const fcfa = n => Math.round(n).toLocaleString('fr-FR').replace(/[\u202f\u00a0]/g, ' ') + ' FCFA';
+const OPN = { mtn: 'MTN MoMo', wave: 'Wave', orange: 'Orange Money', moov: 'Moov Money' };
+const TYP = { premium: 'Premium (30 jours)', boost: 'Boost', pourboire: 'Soutien (pourboire)' };
+async function argent(){
+  const [{ data: c, error }, { data: PA }, { data: RE }, { data: RG }] = await Promise.all([
+    sb.rpc('admin_argent'),
+    sb.from('paiements').select('id, reference, profil_id, type, objet_id, montant, operateur, telephone, ref_agregateur, statut, cree_le').eq('statut', 'en_attente').order('cree_le').limit(100),
+    sb.from('retraits').select('id, reference, profil_id, montant, operateur, telephone, beneficiaire, statut, cree_le').eq('statut', 'demande').order('cree_le').limit(100),
+    sb.from('reglages').select('cle, valeur')]);
+  if (error) throw error;
+  compterArgent();
+  const reg = Object.fromEntries((RG || []).map(r => [r.cle, r.valeur]));
+  const ids = [...new Set([...(PA || []), ...(RE || [])].map(x => x.profil_id).filter(Boolean))];
+  const pers = {}; if (ids.length){ const { data } = await sb.from('profils').select('id, nom').in('id', ids); (data || []).forEach(p => pers[p.id] = p); }
+  const T = (n, lab, alerte) => `<div class="tuile ${alerte && n ? 'alerte' : ''}"><b style="font-size:20px">${n}</b><span>${lab}</span></div>`;
+  C.innerHTML = `
+    <div class="tuiles">${T(fcfa(c.encaisse_30j), 'encaissé (30 jours)')}${T(fcfa(c.encaisse), 'encaissé (total)')}
+      ${T(fcfa(c.du_aux_eleves), 'dû aux élèves (à garder de côté)')}${T(fcfa(c.verse), 'déjà versé aux élèves')}</div>
+    <h2>Paiements à vérifier (${(PA || []).length})</h2>
+    <p class="aide">Ouvre tes SMS MTN MoMo / Wave. Valide <b>seulement</b> si tu trouves un SMS avec le <b>même identifiant</b> et le <b>même montant</b>. Une capture d'écran envoyée par l'élève ne suffit pas.</p>
+    ${(PA || []).length ? PA.map(p => `<div class="carte">
+      <div><span class="etiq or">${TYP[p.type] || p.type}</span><span class="etiq">${OPN[p.operateur] || p.operateur}</span></div>
+      <div style="font-size:22px;font-weight:800;margin:6px 0">${fcfa(p.montant)}</div>
+      <div class="meta">Identifiant : <b style="color:var(--ink);font-size:16px;letter-spacing:.5px">${esc(p.ref_agregateur)}</b></div>
+      <div class="meta">Payé depuis le ${telJoli(p.telephone)} · par ${esc(pers[p.profil_id]?.nom || 'Inconnu')} · ${date(p.cree_le)}</div>
+      <div class="meta">Réf. Toile ${esc(p.reference)}</div>
+      <div class="actions"><button class="btn ok" data-a="paie-ok" data-id="${p.id}">✓ Reçu, valider</button><button class="btn ko" data-a="paie-ko" data-id="${p.id}">Pas reçu, refuser</button></div>
+    </div>`).join('') : '<div class="vide">Aucun paiement à vérifier.</div>'}
+    <h2>Retraits à envoyer (${(RE || []).length})</h2>
+    <p class="aide">Envoie l'argent depuis ton téléphone, <b>puis</b> touche « Envoyé ». Total à envoyer : <b>${fcfa(c.retraits_attente_montant)}</b>.</p>
+    ${(RE || []).length ? RE.map(r => `<div class="carte">
+      <div><span class="etiq">${OPN[r.operateur] || r.operateur}</span>${r.beneficiaire === 'tuteur' ? '<span class="etiq or">au parent</span>' : ''}</div>
+      <div style="font-size:22px;font-weight:800;margin:6px 0">${fcfa(r.montant)}</div>
+      <div class="meta">Envoyer au <b style="color:var(--ink);font-size:16px">${telJoli(r.telephone)}</b></div>
+      <div class="meta">Pour ${esc(pers[r.profil_id]?.nom || 'Inconnu')} · demandé le ${date(r.cree_le)} · ${esc(r.reference)}</div>
+      <div class="actions"><button class="btn ok" data-a="ret-ok" data-id="${r.id}">✓ Envoyé</button><button class="btn ko" data-a="ret-ko" data-id="${r.id}">Refuser</button></div>
+    </div>`).join('') : '<div class="vide">Aucun retrait en attente.</div>'}
+    <h2>Mes numéros de paiement</h2>
+    <p class="aide">Les élèves envoient l'argent à ces numéros. Laisse vide pour fermer un opérateur. Conseil : utilise la puce Toile, pas ton numéro personnel.</p>
+    <div class="carte">
+      <div class="outils" style="margin:0 0 8px"><input id="rg-mtn" inputmode="numeric" maxlength="10" placeholder="Numéro MTN MoMo (ex. 0501020304)" value="${esc(reg.numero_mtn || '')}" aria-label="Numéro MTN MoMo"></div>
+      <div class="outils" style="margin:0 0 8px"><input id="rg-wave" inputmode="numeric" maxlength="10" placeholder="Numéro Wave" value="${esc(reg.numero_wave || '')}" aria-label="Numéro Wave"></div>
+      <div class="outils" style="margin:0 0 8px"><input id="rg-nom" maxlength="60" placeholder="Nom affiché (ex. TOILE - A. AGRE)" value="${esc(reg.nom_beneficiaire || '')}" aria-label="Nom du bénéficiaire"></div>
+      <button class="btn ok" data-a="reglages">Enregistrer</button>
+    </div>`;
 }
 
 /* ================= MEMBRES ================= */
@@ -270,7 +329,7 @@ async function pubs(){
 C.addEventListener('click', async e => {
   const b = e.target.closest('[data-a]'); if (!b) return;
   const { a, id, v, q } = b.dataset, oui = v === 'true';
-  if (a === 'voir'){ b.parentElement.querySelectorAll('[data-tel]').forEach(s => s.textContent = s.dataset.tel); b.remove(); return; }
+  if (a === 'voir'){ b.parentElement.querySelectorAll('[data-tel]').forEach(s => s.textContent = telJoli(s.dataset.tel)); b.remove(); return; }
   let ok = false;
   if (a === 'masquer') ok = await rpc('admin_masquer', { p_id: id, masquer: oui }, b);
   if (a === 'suspendre'){
@@ -282,12 +341,23 @@ C.addEventListener('click', async e => {
     if (v === 'prof' && !confirm('Nommer cette personne prof ? Fais-le seulement si tu as vérifié qu\'elle enseigne vraiment (carte professionnelle, établissement).')) return;
     ok = await rpc('admin_role', { p_id: id, nouveau: v }, b);
   }
+  if (a === 'paie-ok'){ if (!confirm('Tu as bien un SMS avec ce montant et cet identifiant ?')) return; ok = await rpc('admin_valider_paiement', { p_id: id, ok: true, p_motif: null }, b); }
+  if (a === 'paie-ko'){ const m = prompt('Pourquoi ? (l\'élève verra ce motif)', 'Paiement non reçu'); if (m === null) return; ok = await rpc('admin_valider_paiement', { p_id: id, ok: false, p_motif: m }, b); }
+  if (a === 'ret-ok'){ if (!confirm('Tu as bien envoyé l\'argent depuis ton téléphone ?')) return; ok = await rpc('admin_traiter_retrait', { p_id: id, decision: 'envoye', p_motif: null }, b); }
+  if (a === 'ret-ko'){ const m = prompt('Pourquoi ? (l\'élève verra ce motif)', ''); if (m === null) return; ok = await rpc('admin_traiter_retrait', { p_id: id, decision: 'refuse', p_motif: m }, b); }
+  if (a === 'reglages'){
+    const v = id => $(id).value.replace(/\s/g, '');
+    for (const [cle, val] of [['numero_mtn', v('#rg-mtn')], ['numero_wave', v('#rg-wave')], ['nom_beneficiaire', $('#rg-nom').value.trim()]]){
+      ok = await rpc('admin_reglage', { p_cle: cle, p_valeur: val }, b); if (!ok) break;
+    }
+  }
   if (a === 'traiter') ok = await rpc('admin_traiter', { s_id: Number(id), decision: v }, b);
-  if (ok){ toast('C\'est fait ✓'); const y = scrollY; await ({tableau, signal, membres, pubs})[onglet](); scrollTo(0, y); }
+  if (ok){ toast('C\'est fait ✓'); const y = scrollY; await ({tableau, signal, argent, membres, pubs})[onglet](); scrollTo(0, y); }
 });
 
 aller('tableau');
 compterSignalements();
+compterArgent();
 })();
 </script>
 </body>

@@ -138,6 +138,14 @@ h4{margin:16px 0 8px;font-size:14px;color:var(--mute);font-weight:600}
 .etat.ok{color:var(--vert)}.etat.ko{color:var(--ko)}
 .modal .ligne{display:flex;gap:8px;margin-top:12px}
 .modal .ligne button{flex:1}
+.paie-num{font-size:26px;font-weight:800;letter-spacing:1px;text-align:center;margin:6px 0 2px}
+.paie-pas{margin:8px 0 12px;padding-left:20px}.paie-pas li{margin:4px 0}
+.btn-paie{width:100%;height:50px;border-radius:12px;border:0;background:var(--or);color:#1a1205;font-weight:800;font-size:16px;margin-top:4px}
+.btn-paie:disabled{opacity:.6}
+.solde{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.solde div{background:var(--pan2);border-radius:12px;padding:10px}.solde b{display:block;font-size:20px}.solde span{font-size:13px;color:var(--mute)}
+.hist{list-style:none;padding:0;margin:4px 0 12px}.hist li{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--ligne);font-size:14px}
+.hist small{display:block;color:var(--mute)}.st-ok{color:var(--vert)}.st-ko{color:var(--ko)}.st-att{color:var(--or)}
 .annuler{height:46px;border-radius:12px;border:1px solid var(--ligne);background:transparent}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--pan2);border:1px solid var(--actif);padding:10px 16px;border-radius:12px;font-size:15px;z-index:30;max-width:calc(100% - 24px)}
 #toast[hidden]{display:none}
@@ -303,6 +311,18 @@ const NIVEAUX = {college:'Collège', lycee_general:'Lycée général', technique
 function phrase(err){
   const m = String(err?.message || err || '');
   if (m.includes('TROP_VITE')) return 'Doucement ! Attends quelques secondes avant de publier encore.';
+  const ERR_PAIE = {
+    REF_INVALIDE: "L'identifiant de la transaction n'est pas valide. Recopie-le exactement depuis le SMS.",
+    REF_DEJA: 'Cet identifiant de transaction a déjà été utilisé.',
+    TELEPHONE: 'Numéro de téléphone invalide (10 chiffres, ex. 0501020304).',
+    TROP_EN_ATTENTE: 'Tu as déjà 5 paiements en vérification. Attends qu\'ils soient validés.',
+    OPERATEUR: "Cet opérateur n'est pas encore disponible.",
+    MONTANT: 'Montant non valide.', PUBLICATION: "Cette publication n'est plus disponible.",
+    COMPTE_SUSPENDU: 'Ton compte est suspendu.', NUMERO_NON_VERIFIE: "Vérifie d'abord ton numéro (menu ☰ → Mon compte).",
+    PARENT_NON_VALIDE: "Ton parent doit d'abord donner son accord (menu ☰ → Mon compte).",
+    MINIMUM: 'Le retrait minimum est de 1 000 FCFA.', SOLDE: "Tu n'as pas assez d'argent disponible.",
+    RETRAIT_EN_COURS: 'Tu as déjà un retrait en attente.' };
+  for (const k in ERR_PAIE) if (m.includes(k)) return ERR_PAIE[k];
   if (m.includes('TROP_PAR_JOUR')) return "Tu as beaucoup publié aujourd'hui. Reviens demain.";
   if (/fetch|network|Failed/i.test(m)) return 'Pas de connexion Internet. Réessaie.';
   return 'Ça n\'a pas marché. Réessaie dans un instant.';
@@ -761,7 +781,7 @@ function ouvrir(n, discret){
   } else if (n.type === 'post'){
     const mien = n.ref.auteur === MOI;
     f.innerHTML = `<div class="f-tete"><h3 id="ftitre">Publication</h3><button class="fermer" data-act="fermer" aria-label="Fermer">×</button></div>${cartePost(n.ref)}
-      <div class="liens-mod">${mien ? `<button data-act="supprimer" data-id="${n.ref.id}">Supprimer ma publication</button>` : `<button data-act="signaler-pub" data-id="${n.ref.id}">Signaler la publication</button>`}</div>`;
+      <div class="liens-mod">${mien ? `<button data-act="booster" data-id="${n.ref.id}">${n.ref.boost ? 'Prolonger le boost' : 'Booster ma publication'}</button><button data-act="supprimer" data-id="${n.ref.id}">Supprimer ma publication</button>` : `<button data-act="signaler-pub" data-id="${n.ref.id}">Signaler la publication</button>`}</div>`;
   } else if (n.type === 'topic'){
     const ps = POSTS.filter(x => x.sujets.includes(n.nom) && !bloques.has(x.auteur)).sort((a,b) => b.t-a.t);
     f.innerHTML = `<div class="f-tete"><h3 id="ftitre" style="color:var(--vert)">#${esc(n.nom)}</h3><button class="fermer" data-act="fermer" aria-label="Fermer">×</button></div>
@@ -808,6 +828,9 @@ document.addEventListener('click', async e => {
   if (act === 'repondre'){ repOuverte = repOuverte === id ? null : id; brouillon = ''; classement(); rendreFil(); rafraichirFiche();
     const i = document.querySelector(`form[data-rep="${id}"] input`); if (i) i.focus(); return; }
   if (act === 'soutenir') return ouvrirSoutien(postPar(id));
+  if (act === 'booster') return ouvrirBoost(postPar(id));
+  if (act === 'premium') return ouvrirPremium();
+  if (act === 'retirer') return ouvrirRetrait(Number(id));
 
   if (act === 'aime'){
     const p = postPar(id); if (!p) return;
@@ -966,7 +989,9 @@ $('#q').addEventListener('keydown', e => {
 });
 
 /* =========================================================
-   FENÊTRE « SOUTENIR » (les vrais paiements arrivent aux étapes 5 et 6)
+   PAYER (manuel, sans agrégateur) : l'élève envoie l'argent au numéro
+   Toile par MTN MoMo ou Wave, puis tape l'identifiant de la transaction.
+   RIEN n'est activé tant qu'un responsable n'a pas vérifié et validé.
    ========================================================= */
 const OPS = [
   {id:'orange', nom:'Orange Money', fond:'#ff7900', txt:'#fff'},
@@ -974,22 +999,161 @@ const OPS = [
   {id:'wave', nom:'Wave', fond:'#1dc8ff', txt:'#05293a'},
   {id:'moov', nom:'Moov Money', fond:'#0066b3', txt:'#fff'}
 ];
-const soutien = {post:null, montant:100, op:memo.get('op') || 'orange'};
-function ouvrirSoutien(p){ if (!p) return; soutien.post = p; rendreSoutien(); $('#voile').hidden = false; }
-function rendreSoutien(){
-  const p = soutien.post, a = P[p.auteur], m = soutien.montant;
-  $('#modal').innerHTML = `<h3 id="mtitre">Soutenir ${esc(a.nom)}</h3><p class="p-meta" style="margin:0 0 8px">Pour sa publication : « ${esc(p.texte.slice(0,60))}${p.texte.length > 60 ? '…' : ''} »</p>
-    <label>Montant</label><div class="montants">${[50,100,200].map(v => `<button data-m="${v}" aria-pressed="${v === m}">${v} FCFA</button>`).join('')}</div>
-    <label>Payer avec</label><div class="ops">${OPS.map(o => `<button data-op="${o.id}" aria-pressed="${o.id === soutien.op}" style="background:${o.fond};color:${o.txt}">${o.nom}</button>`).join('')}</div>
-    <div class="recap"><div><span>${esc(a.nom)} reçoit (85 %)</span><b>${fcfa(Math.floor(m*.85))}</b></div><div><span>Toile garde (15 %)</span><b>${fcfa(m - Math.floor(m*.85))}</b></div></div>
-    <p class="etat">Les paiements Mobile Money arrivent bientôt sur Toile.</p>
-    <button class="lien-paie" data-menu="paiements" data-x>Comment se passera le paiement ?</button>
-    <div class="ligne"><button class="annuler" data-x>Fermer</button></div>`;
+let REG = null;
+async function reglages(){
+  if (!REG){ const { data } = await sb.from('reglages').select('cle, valeur'); REG = Object.fromEntries((data || []).map(r => [r.cle, r.valeur])); }
+  return REG;
 }
+const opsDispo = () => OPS.filter(o => (o.id === 'mtn' || o.id === 'wave') && REG && REG['numero_' + o.id]);
+const telJoli = t => String(t || '').replace(/(\d{2})(?=\d)/g, '$1 ');
+const paie = { op: memo.get('op') === 'wave' ? 'wave' : 'mtn', tel: memo.get('telPaie') || '', ref: '' };
+async function ouvrirPaiement(o){
+  Object.assign(paie, o, { etape: 1, ref: '', montant: o.defaut || o.montants[0], envoi: false, reference: '' });
+  $('#modal').innerHTML = '<p class="p-meta">Chargement…</p>'; $('#voile').hidden = false;
+  await reglages(); paie.mode = 'payer';
+  if (!opsDispo().some(x => x.id === paie.op) && opsDispo()[0]) paie.op = opsDispo()[0].id;
+  rendrePaiement();
+}
+function rendrePaiement(){
+  const ops = opsDispo(), op = OPS.find(x => x.id === paie.op), m = paie.montant;
+  if (!ops.length){ $('#modal').innerHTML = `<h3 id="mtitre">${paie.titre}</h3><p>Les paiements ne sont pas encore ouverts. Reviens bientôt !</p><div class="ligne"><button class="annuler" data-x>Fermer</button></div>`; return; }
+  if (paie.etape === 1){
+    $('#modal').innerHTML = `<h3 id="mtitre">${paie.titre}</h3>${paie.desc ? `<p class="p-meta" style="margin:0 0 8px">${paie.desc}</p>` : ''}
+      ${paie.montants.length > 1 ? `<label>Montant</label><div class="montants">${paie.montants.map(v => `<button data-pm="${v}" aria-pressed="${v === m}">${v} FCFA</button>`).join('')}</div>` : ''}
+      <div class="recap">${paie.recap(m)}</div>
+      <label style="display:block;margin-top:12px">Payer avec</label><div class="ops">${ops.map(o => `<button data-pop="${o.id}" aria-pressed="${o.id === paie.op}" style="background:${o.fond};color:${o.txt}">${o.nom}</button>`).join('')}</div>
+      <button class="btn-paie" data-psuite>Continuer · ${fcfa(m)}</button>
+      <div class="ligne"><button class="annuler" data-x>Annuler</button></div>`;
+  } else if (paie.etape === 2){
+    const num = REG['numero_' + op.id], nom = REG.nom_beneficiaire;
+    $('#modal').innerHTML = `<h3 id="mtitre">Envoie ${fcfa(m)} par ${op.nom}</h3>
+      <div class="recap" style="text-align:center"><span class="p-meta">Au numéro Toile</span><div class="paie-num">${telJoli(num)}</div>${nom ? `<span class="p-meta">au nom de <b>${esc(nom)}</b></span>` : ''}</div>
+      <button class="annuler" style="width:100%;margin-top:8px" data-copier="${num}">Copier le numéro</button>
+      <ol class="paie-pas">
+        <li>${op.id === 'wave' ? 'Ouvre l\'appli <b>Wave</b> → <b>Envoyer</b> → ce numéro.' : 'Ouvre <b>MTN MoMo</b> (l\'appli ou le menu MoMo) → <b>Transfert</b> → ce numéro.'}</li>
+        <li>Envoie <b>exactement ${fcfa(m)}</b>.</li>
+        <li>Tu reçois un <b>SMS de confirmation</b> avec un <b>identifiant de transaction</b>. Recopie-le ci-dessous.</li></ol>
+      <label for="p-tel">Le numéro qui a payé</label><input id="p-tel" inputmode="numeric" maxlength="14" placeholder="05 01 02 03 04" value="${esc(paie.tel)}">
+      <label for="p-ref">Identifiant de la transaction (dans le SMS)</label><input id="p-ref" autocapitalize="characters" maxlength="40" placeholder="Ex. : 1234567890" value="${esc(paie.ref)}">
+      <p class="etat ko" id="p-err"></p>
+      <button class="btn-paie" data-penvoi ${paie.envoi ? 'disabled' : ''}>${paie.envoi ? 'Envoi…' : 'J\'ai payé, envoyer'}</button>
+      <div class="ligne"><button class="annuler" data-pretour>Retour</button></div>
+      <p class="p-meta">Ne tape <b>jamais</b> ton code secret Mobile Money ici : il se tape seulement sur l'écran de ton opérateur.</p>`;
+  } else {
+    $('#modal').innerHTML = `<h3 id="mtitre" style="color:var(--vert)">C'est noté ✓</h3>
+      <p>Ton paiement de <b>${fcfa(m)}</b> est <b>en vérification</b>. Un responsable de Toile le compare avec son SMS, en général dans la journée.</p>
+      <div class="recap"><div><span>Référence</span><b>${esc(paie.reference)}</b></div></div>
+      <p class="p-meta">${paie.apres || ''} Tu suis l'état dans le menu ☰ → <b>Mon portefeuille</b>.</p>
+      <div class="ligne"><button class="annuler" data-x>Fermer</button></div>`;
+  }
+}
+async function envoyerPaiement(){
+  paie.tel = $('#p-tel').value; paie.ref = $('#p-ref').value;
+  const tel = paie.tel.replace(/\D/g, '').slice(-10), ref = paie.ref.replace(/\s/g, '').toUpperCase();
+  if (!/^0[157]\d{8}$/.test(tel)) return $('#p-err').textContent = ERR_PAIE.TELEPHONE;
+  if (!/^[A-Z0-9._-]{5,40}$/.test(ref)) return $('#p-err').textContent = ERR_PAIE.REF_INVALIDE;
+  paie.envoi = true; rendrePaiement();
+  const { data, error } = await sb.rpc('declarer_paiement', { p_type: paie.type, p_objet: paie.objet || null, p_montant: paie.montant, p_operateur: paie.op, p_telephone: tel, p_ref: ref });
+  paie.envoi = false;
+  if (error){ rendrePaiement(); $('#p-err').textContent = phrase(error); return; }
+  memo.set('telPaie', tel); paie.reference = data; paie.etape = 3; rendrePaiement();
+}
+function ouvrirSoutien(p){
+  if (!p) return; const a = P[p.auteur];
+  ouvrirPaiement({ type: 'pourboire', objet: p.id, montants: [50, 100, 200], defaut: 100, titre: 'Soutenir ' + esc(a.nom),
+    desc: p.texte ? 'Pour sa publication : « ' + esc(p.texte.slice(0, 60)) + (p.texte.length > 60 ? '…' : '') + ' »' : '',
+    recap: m => `<div><span>${esc(a.nom)} reçoit (85 %)</span><b>${fcfa(Math.floor(m * .85))}</b></div><div><span>Toile garde (15 %)</span><b>${fcfa(m - Math.floor(m * .85))}</b></div>`,
+    apres: 'Dès la validation, ' + esc(a.nom.split(' ')[0]) + ' recevra sa part.' });
+}
+const DUREE_BOOST = { 100: '1 jour', 200: '3 jours', 300: '7 jours' };
+function ouvrirBoost(p){
+  if (!p) return;
+  ouvrirPaiement({ type: 'boost', objet: p.id, montants: [100, 200, 300], defaut: 200, titre: 'Booster ma publication',
+    desc: 'Ta publication brille en doré et apparaît plus grosse sur la carte.',
+    recap: m => `<div><span>Durée du boost</span><b>${DUREE_BOOST[m]}</b></div>`, apres: 'Le boost démarre dès la validation.' });
+}
+function ouvrirPremium(){
+  ouvrirPaiement({ type: 'premium', montants: [500], titre: '<span style="color:var(--or)">Devenir Premium</span>',
+    desc: 'Badge doré, bulle plus grande, pas de publicité.',
+    recap: () => '<div><span>Toile Premium</span><b>500 FCFA / 30 jours</b></div>', apres: 'Ton Premium démarre dès la validation.' });
+}
+
+/* ---------- Retrait de mes gains ---------- */
+const ret = { op: memo.get('op') === 'wave' ? 'wave' : 'mtn' };
+async function ouvrirRetrait(dispo){
+  $('#modal').innerHTML = '<p class="p-meta">Chargement…</p>'; $('#voile').hidden = false;
+  await reglages();
+  const { data: pr } = await sb.from('profils_prives').select('telephone, date_naissance, tuteur_nom, tuteur_tel, tuteur_valide, telephone_verifie').eq('id', MOI).maybeSingle();
+  const age = pr?.date_naissance ? (Date.now() - new Date(pr.date_naissance)) / 31557600000 : 99;
+  Object.assign(ret, { dispo, pr: pr || {}, mineur: age < 18, montant: Math.floor(dispo), envoi: false, fait: '' });
+  ret.tel = ret.mineur ? (pr?.tuteur_tel || '').slice(-10) : (memo.get('telRetrait') || (pr?.telephone || '').slice(-10));
+  paie.mode = 'retrait'; rendreRetrait();
+}
+function rendreRetrait(){
+  const r = ret, ops = OPS.filter(o => o.id === 'mtn' || o.id === 'wave');
+  if (r.fait){ $('#modal').innerHTML = `<h3 id="mtitre" style="color:var(--vert)">Demande envoyée ✓</h3><p>Ton retrait de <b>${fcfa(r.montant)}</b> est en attente. Un responsable de Toile l'envoie à la main, en général sous 48 h.</p>
+      <div class="recap"><div><span>Référence</span><b>${esc(r.fait)}</b></div></div><div class="ligne"><button class="annuler" data-x>Fermer</button></div>`; return; }
+  const bloque = !r.pr.telephone_verifie ? ERR_PAIE.NUMERO_NON_VERIFIE : (r.mineur && !r.pr.tuteur_valide ? ERR_PAIE.PARENT_NON_VALIDE : '');
+  $('#modal').innerHTML = `<h3 id="mtitre">Retirer mes gains</h3><p class="p-meta" style="margin:0 0 8px">Disponible : <b>${fcfa(r.dispo)}</b> · minimum 1 000 FCFA</p>
+    ${bloque ? `<p class="etat ko">${bloque}</p><div class="ligne"><button class="annuler" data-x>Fermer</button></div>` : `
+    <label for="r-m">Montant (FCFA)</label><input id="r-m" inputmode="numeric" value="${r.montant}">
+    <label>Recevoir sur</label><div class="ops">${ops.map(o => `<button data-rop="${o.id}" aria-pressed="${o.id === r.op}" style="background:${o.fond};color:${o.txt}">${o.nom}</button>`).join('')}</div>
+    ${r.mineur ? `<div class="recap"><div><span>Numéro de ton parent (${esc(r.pr.tuteur_nom || 'tuteur')})</span><b>${telJoli(r.tel)}</b></div></div><p class="p-meta">Tu as moins de 18 ans : l'argent est envoyé à ton parent ou tuteur.</p>`
+      : `<label for="r-tel">Numéro qui reçoit</label><input id="r-tel" inputmode="numeric" maxlength="14" value="${esc(r.tel)}">`}
+    <p class="etat ko" id="r-err"></p>
+    <button class="btn-paie" data-renvoi ${r.envoi ? 'disabled' : ''}>${r.envoi ? 'Envoi…' : 'Demander le retrait'}</button>
+    <div class="ligne"><button class="annuler" data-x>Annuler</button></div>`}`;
+}
+async function envoyerRetrait(){
+  const r = ret; r.montant = parseInt(($('#r-m').value || '').replace(/\D/g, ''), 10) || 0;
+  if (!r.mineur) r.tel = $('#r-tel').value.replace(/\D/g, '').slice(-10);
+  if (r.montant < 1000) return $('#r-err').textContent = ERR_PAIE.MINIMUM;
+  if (r.montant > r.dispo) return $('#r-err').textContent = ERR_PAIE.SOLDE;
+  if (!/^0[157]\d{8}$/.test(r.tel)) return $('#r-err').textContent = ERR_PAIE.TELEPHONE;
+  r.envoi = true; rendreRetrait();
+  const { data, error } = await sb.rpc('demander_retrait', { p_montant: r.montant, p_operateur: r.op, p_telephone: r.tel });
+  r.envoi = false;
+  if (error){ rendreRetrait(); $('#r-err').textContent = phrase(error); return; }
+  if (!r.mineur) memo.set('telRetrait', r.tel);
+  r.fait = data; rendreRetrait();
+}
+
+/* ---------- Mon portefeuille (vraies données) ---------- */
+const ST_PAIE = { en_attente: ['En vérification', 'st-att'], reussi: ['Validé ✓', 'st-ok'], echoue: ['Refusé', 'st-ko'], annule: ['Annulé', 'st-ko'] };
+const ST_RET = { demande: ['En attente', 'st-att'], valide: ['En cours', 'st-att'], envoye: ['Envoyé ✓', 'st-ok'], echoue: ['Échoué', 'st-ko'], refuse: ['Refusé', 'st-ko'] };
+const TYPE_PAIE = { premium: 'Premium', boost: 'Boost', pourboire: 'Soutien donné' };
+const SRC_GAIN = { pourboire: 'Soutien reçu', cagnotte: 'Cagnotte', fiche: 'Fiche vendue', defi: 'Défi', parrainage: 'Parrainage' };
+const jourCourt = d => new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+async function panneauPortefeuille(){
+  panneau('Mon portefeuille', '<p class="p-meta">Chargement…</p>');
+  const [{ data: pf }, { data: gains }, { data: rets }, { data: pays }] = await Promise.all([
+    sb.from('portefeuilles').select('*').eq('profil_id', MOI).maybeSingle(),
+    sb.from('gains').select('source, montant, statut, debloque_le, cree_le').eq('profil_id', MOI).order('cree_le', { ascending: false }).limit(20),
+    sb.from('retraits').select('reference, montant, operateur, statut, motif, cree_le').eq('profil_id', MOI).order('cree_le', { ascending: false }).limit(10),
+    sb.from('paiements').select('reference, type, montant, operateur, statut, details, cree_le').eq('profil_id', MOI).order('cree_le', { ascending: false }).limit(15)]);
+  if (menuActif !== 'portefeuille') return;
+  const dispo = Number(pf?.solde_disponible || 0), bloque = Number(pf?.solde_bloque || 0);
+  panneau('Mon portefeuille', `<div class="solde"><div><b style="color:var(--vert)">${fcfa(dispo)}</b><span>disponible</span></div><div><b>${fcfa(bloque)}</b><span>bloqué 7 jours</span></div></div>
+    <button class="btn-paie" data-act="retirer" data-id="${dispo}" ${dispo < 1000 ? 'disabled' : ''}>Retirer mes gains</button>
+    ${dispo < 1000 ? '<p class="p-meta">Le retrait est possible à partir de 1 000 FCFA disponibles.</p>' : ''}
+    <h4>Mes gains</h4>${(gains || []).length ? `<ul class="hist">${gains.map(g => `<li><span>${SRC_GAIN[g.source] || g.source}<small>${jourCourt(g.cree_le)}${g.statut === 'annule' ? ' · annulé' : new Date(g.debloque_le) > new Date() ? ' · débloqué le ' + jourCourt(g.debloque_le) : ''}</small></span><b class="${g.statut === 'annule' ? 'st-ko' : ''}">+${fcfa(g.montant)}</b></li>`).join('')}</ul>` : '<p class="p-meta">Pas encore de gains. Publie, et tes meilleures publications recevront du soutien !</p>'}
+    ${(rets || []).length ? `<h4>Mes retraits</h4><ul class="hist">${rets.map(r => `<li><span>${OPS.find(o => o.id === r.operateur)?.nom || ''}<small>${jourCourt(r.cree_le)} · ${esc(r.reference)}${r.motif ? ' · ' + esc(r.motif) : ''}</small></span><span style="text-align:right"><b>−${fcfa(r.montant)}</b><small class="${ST_RET[r.statut][1]}">${ST_RET[r.statut][0]}</small></span></li>`).join('')}</ul>` : ''}
+    ${(pays || []).length ? `<h4>Mes paiements</h4><ul class="hist">${pays.map(p => `<li><span>${TYPE_PAIE[p.type] || p.type}<small>${jourCourt(p.cree_le)} · ${esc(p.reference)}${p.statut === 'echoue' && p.details?.motif ? ' · ' + esc(p.details.motif) : ''}</small></span><span style="text-align:right"><b>${fcfa(p.montant)}</b><small class="${ST_PAIE[p.statut][1]}">${ST_PAIE[p.statut][0]}</small></span></li>`).join('')}</ul>` : ''}
+    <button class="lien-paie" data-menu="paiements">Comment marchent les paiements ?</button>`);
+}
+
+$('#modal').addEventListener('input', e => {
+  if (e.target.id === 'p-tel') paie.tel = e.target.value; else if (e.target.id === 'p-ref') paie.ref = e.target.value;
+});
 $('#modal').addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.m){ soutien.montant = +b.dataset.m; rendreSoutien(); }
-  else if (b.dataset.op){ soutien.op = b.dataset.op; memo.set('op', b.dataset.op); rendreSoutien(); }
+  if (b.dataset.pm){ paie.montant = +b.dataset.pm; rendrePaiement(); }
+  else if (b.dataset.pop){ paie.op = b.dataset.pop; memo.set('op', paie.op); rendrePaiement(); }
+  else if ('psuite' in b.dataset){ paie.etape = 2; rendrePaiement(); }
+  else if ('pretour' in b.dataset){ paie.etape = 1; rendrePaiement(); }
+  else if ('penvoi' in b.dataset) envoyerPaiement();
+  else if (b.dataset.rop){ if (!ret.mineur) ret.tel = $('#r-tel').value; ret.montant = $('#r-m').value; ret.op = b.dataset.rop; rendreRetrait(); }
+  else if ('renvoi' in b.dataset) envoyerRetrait();
   else if ('x' in b.dataset) $('#voile').hidden = true;
   else if (b.dataset.motif && aSignaler){
     const { error } = await sb.from('signalements').insert({ auteur_id: MOI, motif: b.dataset.motif, ...aSignaler });
@@ -1160,9 +1324,9 @@ const GUIDE = [
     <li><b>Signaler</b> : sur un profil ou une publication. Un modérateur vérifie, la personne ne sait pas que c'est toi.</li>
     <li><b>Bloquer</b> : vous ne verrez plus les publications l'un de l'autre.</li>
     <li>Respect de tous : pas de harcèlement, pas de contenu choquant, pas de copie du travail des autres.</li></ul>`],
-  ['💰', 'Gagner de l\'argent (bientôt)', `<ul>
+  ['💰', 'Payer et gagner de l\'argent', `<ul>
     <li>Pourboires sur tes bonnes publications, part de la cagnotte des créateurs, vente de fiches (tu gardes 70 %), défis, parrainage (100 FCFA).</li>
-    <li>Paiements par <b>Orange Money, MTN MoMo, Wave ou Moov</b>. Gains bloqués 7 jours, retrait à partir de 1 000 FCFA.</li>
+    <li>Paiements par <b>MTN MoMo ou Wave</b>, vérifiés par l'équipe Toile. Gains bloqués 7 jours, retrait à partir de 1 000 FCFA (menu ☰ → Mon portefeuille).</li>
     <li>Moins de 18 ans : l'argent va sur le numéro de ton parent ou tuteur.</li>
     <li><b>Aucun gain n'est promis</b> : il dépend de l'argent vraiment reçu. Méfie-toi de qui promet plus.</li></ul><button class="gros" data-menu="paiements">Voir la procédure de paiement</button>`]
 ];
@@ -1173,18 +1337,18 @@ const GUIDE = [
 const etapesPaie = l => `<ol class="etapes-p">${l.map(([t, d]) => `<li><b>${t}</b>${d ? `<small>${d}</small>` : ''}</li>`).join('')}</ol>`;
 function panneauPaiements(){
   panneau('Payer et être payé', `
-    <p class="p-meta" style="margin:8px 0 4px"><span class="badge">Bientôt</span> Les paiements seront activés prochainement. Voici exactement comment ils marcheront.</p>
-    <div class="ops" style="margin:10px 0">${OPS.map(o => `<span class="op-mini" style="background:${o.fond};color:${o.txt}">${o.nom}</span>`).join('')}</div>
+    <p class="p-meta" style="margin:8px 0 4px">Sur Toile, on paie par <b>MTN MoMo</b> ou <b>Wave</b>, en envoyant l'argent au numéro Toile. Chaque paiement est <b>vérifié à la main</b> par l'équipe Toile.</p>
+    <div class="ops" style="margin:10px 0">${OPS.filter(o => o.id === 'mtn' || o.id === 'wave').map(o => `<span class="op-mini" style="background:${o.fond};color:${o.txt}">${o.nom}</span>`).join('')}</div>
     <div class="guide">
       <details open><summary><span>💳</span>Payer sur Toile</summary>
         <p class="p-meta" style="margin:0 0 6px">Pour soutenir un créateur, devenir Premium, booster une publication ou acheter une fiche :</p>
         ${etapesPaie([
           ['Touche le bouton', '« Soutenir », « Devenir Premium », « Booster » ou « Acheter ».'],
           ['Choisis le montant', 'Par exemple 50, 100 ou 200 FCFA pour un pourboire.'],
-          ['Choisis ton opérateur', 'Un des 4 gros boutons : Orange Money, MTN MoMo, Wave ou Moov Money. Toile se souvient de ton choix.'],
-          ['Écris ton numéro Mobile Money', 'Celui qui va payer. Il est gardé dans ton téléphone pour la prochaine fois.'],
-          ['Confirme sur ton téléphone', 'Orange, MTN, Moov : un message s\'affiche, tape ton code secret Mobile Money. Wave : l\'appli Wave s\'ouvre, valide le paiement.'],
-          ['C\'est payé ✓', 'Toile valide seulement quand l\'opérateur confirme le paiement. Si tu annules ou s\'il manque de l\'argent, rien n\'est pris.']
+          ['Choisis MTN MoMo ou Wave', 'Toile t\'affiche son numéro et le montant exact.'],
+          ['Envoie l\'argent', 'Depuis ton appli MoMo ou Wave, comme un transfert normal, au numéro Toile.'],
+          ['Recopie l\'identifiant de la transaction', 'Il est dans le SMS de confirmation. Tape-le dans Toile avec le numéro qui a payé.'],
+          ['C\'est vérifié ✓', 'Un responsable compare avec son SMS, en général dans la journée. Rien n\'est activé avant. Un identifiant ne sert qu\'une fois.']
         ])}
         <div class="recap" style="margin-top:8px">
           <div><span>Pourboire</span><b>50, 100 ou 200 FCFA</b></div>
@@ -1205,8 +1369,8 @@ function panneauPaiements(){
           ['L\'argent arrive dans ton portefeuille', 'Menu ☰ → Mon portefeuille. Tu vois chaque gain avec sa date.'],
           ['Il est bloqué 7 jours', 'Le temps de vérifier qu\'il n\'y a pas de triche (faux comptes, faux j\'aime).'],
           ['Il devient disponible', 'Dès que tu as au moins 1 000 FCFA disponibles, tu peux retirer.'],
-          ['Tu demandes le retrait', 'Touche « Retirer », choisis l\'opérateur et le numéro.'],
-          ['Toile vérifie et envoie', 'L\'argent arrive sur le Mobile Money choisi. Tu reçois une confirmation.']
+          ['Tu demandes le retrait', 'Mon portefeuille → « Retirer mes gains », choisis MTN MoMo ou Wave et le numéro.'],
+          ['Toile vérifie et envoie', 'Un responsable envoie l\'argent à la main, en général sous 48 h. Le retrait passe à « Envoyé ✓ ».']
         ])}
         <p class="p-meta"><b>Moins de 18 ans :</b> le retrait va sur le numéro Mobile Money de ton <b>parent ou tuteur</b>, celui qu'il a validé sur Telegram.</p>
       </details>
@@ -1252,10 +1416,11 @@ async function actionMenu(k){
     case 'annonces': bientot('Petites annonces', 'Stages, ventes de matériel, cours de soutien…', 8); break;
     case 'defis': bientot('Défis', 'Des défis sponsorisés avec une prime pour les meilleures publications.', 8); break;
     case 'paiements': panneauPaiements(); break;
-    case 'portefeuille': bientot('Mon portefeuille', 'Tes gains (pourboires, cagnotte, parrainage), bloqués 7 jours, puis retrait vers Orange Money, MTN, Wave ou Moov à partir de 1 000 FCFA.', 7); $('#fiche').insertAdjacentHTML('beforeend', '<button class="gros" data-menu="paiements">Comment se passent les paiements ?</button>'); break;
+    case 'portefeuille': panneauPortefeuille(); break;
+    case 'portefeuille-ancien': bientot('Mon portefeuille', 'Tes gains (pourboires, cagnotte, parrainage), bloqués 7 jours, puis retrait vers Orange Money, MTN, Wave ou Moov à partir de 1 000 FCFA.', 7); $('#fiche').insertAdjacentHTML('beforeend', '<button class="gros" data-menu="paiements">Comment se passent les paiements ?</button>'); break;
     case 'fiches': bientot('Fiches et tutos', 'Acheter et vendre des fiches de révision. L\'auteur touche 70 %.', 8); break;
     case 'prof': bientot('Espace prof', 'Les profs vérifiés vendent leurs fiches et corrigés et touchent 70 % de chaque vente.', 8); break;
-    case 'premium': bientot('<span style="color:var(--or)">Toile Premium</span>', 'Badge doré, bulle plus grande, pas de publicité : 500 FCFA par mois.', 6); break;
+    case 'premium': panneau('<span style="color:var(--or)">Toile Premium</span>', `<p>${moi.premium ? '<b style="color:var(--or)">Tu es Premium ✓</b> Merci de soutenir Toile !' : 'Soutiens Toile et brille sur la carte.'}</p><ul><li><b>Badge doré</b> sur ton profil</li><li><b>Bulle plus grande</b> sur la carte</li><li><b>Pas de publicité</b></li></ul><div class="recap"><div><span>Prix</span><b>500 FCFA / 30 jours</b></div></div><button class="btn-paie" style="margin-top:12px" data-act="premium">${moi.premium ? 'Prolonger de 30 jours' : 'Devenir Premium'} · 500 FCFA</button><p class="p-meta">Paiement par MTN MoMo ou Wave, vérifié par l'équipe Toile.</p>`); break;
     case 'parrainage': {
       const { data } = await sb.from('profils').select('code_parrainage').eq('id', MOI).maybeSingle();
       const code = data?.code_parrainage || '';
