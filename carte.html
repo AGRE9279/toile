@@ -429,11 +429,20 @@ function noeudSujet(nom, pres){
 function noeudPersonne(p){
   return byId.get('P:'+p.id) || addNode({id:'P:'+p.id, type:'person', ref:p, r:p.premium ? 25 : 19, q:3, m:2.5});
 }
+// Une réponse relie la bulle de celui qui répond à la publication ; ses #sujets aussi
+function lierReponses(p, n){
+  n = n || noeudDe(p); if (!n) return;
+  p.reps.forEach(r => {
+    if (r.a !== p.auteur && !bloques.has(r.a) && P[r.a]){ const pn = noeudPersonne(P[r.a]); if (!n.nb.has(pn)) lier(n, pn, 70, .02); }
+    sujetsDe(r.x || "").forEach(s => { const t = noeudSujet(s, n); if (!n.nb.has(t)) lier(n, t, 78, .025); });
+  });
+}
 function placerPost(p, neuf){
   const auteur = noeudPersonne(P[p.auteur]);
   const n = addNode({id:'M:'+p.id, type:'post', ref:p, r:4.5, q:1, m:1, ne: neuf ? Date.now() : 0}, auteur);
   lier(n, auteur, 40, .06);
   p.sujets.forEach(s => lier(n, noeudSujet(s, n), 78, .025));
+  lierReponses(p, n);
   majTailleSujets();
   // Trop de publications ? on retire la plus ancienne de la carte (elle reste dans le fil)
   const ps = nodes.filter(x => x.type === 'post');
@@ -887,7 +896,7 @@ document.addEventListener('submit', async e => {
 function ajouterReponse(r){
   const p = postPar(r.parent_id); if (!p || p.reps.some(x => x.id === r.id)) return;
   p.reps.push({ id: r.id, a: r.auteur_id, x: r.texte, t: new Date(r.cree_le).getTime() });
-  const n = noeudDe(p); if (n) n.ne = Date.now();
+  const n = noeudDe(p); if (n){ n.ne = Date.now(); lierReponses(p, n); majTailleSujets(); }
 }
 function enleverPost(id){
   const i = POSTS.findIndex(p => p.id === id);
