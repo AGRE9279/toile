@@ -462,7 +462,7 @@ POSTS.slice(-MAX_POSTS).forEach(p => placerPost(p, false));
 let top3 = [];
 function classement(){
   const sc = {}, depuis = Date.now() - 30*864e5;
-  POSTS.forEach(p => { if (p.t > depuis) sc[p.auteur] = (sc[p.auteur]||0) + p.likes + 2*p.reps.length + p.tips/50; });
+  POSTS.forEach(p => { if (p.t > depuis) sc[p.auteur] = (sc[p.auteur]||0) + p.likes + 2*p.reps.filter(r => r.a !== p.auteur).length + p.tips/50; });   // ses propres réponses ne comptent pas
   PERS.forEach(p => p.score = Math.round(sc[p.id]||0));
   top3 = PERS.filter(p => p.score > 0 && !bloques.has(p.id)).sort((a,b) => b.score - a.score).slice(0,3).map(p => p.id);
 }
@@ -767,7 +767,7 @@ function cartePost(p, neuf){
     ${p.photo ? `<img class="p-photo" src="${esc(p.photo)}" alt="Photo de la publication" loading="lazy">` : ''}
     ${p.tips || p.boost ? `<div class="gain">${p.boost ? 'Boostée · ' : ''}${p.tips ? fcfa(p.tips) + ' de soutien reçu' : ''}</div>` : ''}
     <div class="actions">
-      <button class="${p.aime ? 'aime' : ''}" data-act="aime" data-id="${p.id}" aria-pressed="${p.aime}" aria-label="J'aime">${p.aime ? ICO.coeurPlein : ICO.coeur}${p.likes}</button>
+      <button class="${p.aime ? 'aime' : ''}" ${a.id === MOI ? 'disabled title="On ne peut pas aimer sa propre publication"' : ''} data-act="aime" data-id="${p.id}" aria-pressed="${p.aime}" aria-label="J'aime">${p.aime ? ICO.coeurPlein : ICO.coeur}${p.likes}</button>
       <button data-act="repondre" data-id="${p.id}">${ICO.bulle}${reps.length || ''} Répondre</button>
       ${a.id !== MOI ? `<button class="soutien" data-act="soutenir" data-id="${p.id}">${ICO.piece}Soutenir</button>` : ''}
     </div>
@@ -845,6 +845,7 @@ document.addEventListener('click', async e => {
 
   if (act === 'aime'){
     const p = postPar(id); if (!p) return;
+    if (p.auteur === MOI) return toast('On ne peut pas aimer sa propre publication.');
     p.aime = !p.aime; p.likes += p.aime ? 1 : -1; p.aime ? mesJaimes.add(id) : mesJaimes.delete(id);
     const n = noeudDe(p); if (n && p.aime) n.flash = Date.now();
     toutRafraichir();
