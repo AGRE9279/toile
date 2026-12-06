@@ -101,6 +101,7 @@ h4{margin:16px 0 8px;font-size:14px;color:var(--mute);font-weight:600}
 .av.big{width:58px;height:58px;font-size:19px}
 .p-suivre{margin-left:auto;flex:none;height:32px;padding:0 12px;border-radius:16px;border:0;background:var(--vio);color:#fff;font-weight:600;font-size:13px}
 .p-suivre.suivi{background:var(--pan2);color:var(--vio2);border:1px solid var(--actif)}
+.m-prof{display:inline-block;font-size:11px;font-weight:700;color:var(--vert);background:rgba(52,211,153,.14);border-radius:8px;padding:1px 6px;margin-left:4px;vertical-align:1px}
 .p-nom{background:none;border:0;padding:0;font-weight:600;text-align:left;font-size:15px}
 .p-meta{font-size:13px;color:var(--mute);line-height:1.3}
 .p-txt{margin:8px 0 6px;font-size:15.5px;overflow-wrap:anywhere}
@@ -257,6 +258,7 @@ h4{margin:16px 0 8px;font-size:14px;color:var(--mute);font-weight:600}
         <li><svg viewBox="0 0 22 22"><circle cx="11" cy="11" r="8.5" fill="rgba(52,211,153,.15)" stroke="#34d399" stroke-width="1.5"/></svg>Un sujet (#électricité…)</li>
         <li><svg viewBox="0 0 22 22"><circle cx="11" cy="11" r="9" fill="#fbbf24" opacity=".3"/><circle cx="11" cy="11" r="3.5" fill="#ffe4f3" stroke="#fbbf24"/></svg>Publication qui rapporte</li>
         <li><svg viewBox="0 0 22 22"><path d="M3 16 5 6l4 5 2-6 2 6 4-5 2 10Z" fill="#fbbf24"/></svg>Meilleur créateur du mois</li>
+        <li><svg viewBox="0 0 22 22"><line x1="4" y1="11" x2="18" y2="11" stroke="#a78bfa" stroke-width="2" stroke-dasharray="3 2.5"/><circle cx="3.5" cy="11" r="3" fill="#8b5cf6"/><circle cx="18.5" cy="11" r="3" fill="#8b5cf6"/></svg>L'un suit l'autre (trait plein : les deux)</li>
       </ul>
       <small>Glisse pour te déplacer, pince ou molette pour zoomer, touche une bulle pour l'ouvrir. La carte montre les 60 publications les plus récentes.</small>
     </details>
@@ -346,6 +348,7 @@ const MOI = session.user.id;
 const PERS = [], P = {};            // personnes (par identifiant)
 const POSTS = [];                   // publications principales (les réponses sont rangées dedans)
 const suivis = new Set();           // les personnes que JE suis
+const PAIRES = new Set();            // « suiveur|suivi » : qui suit qui (pour dessiner les fils)
 const abonnes = {};                 // nombre d'abonnés de chaque personne
 const bloques = new Set();          // les personnes que j'ai bloquées
 const mesJaimes = new Set();        // les publications que j'aime
@@ -388,7 +391,7 @@ async function charger(){
   ]);
   if (rP.error || rM.error) throw (rP.error || rM.error);
   (rJ.data || []).forEach(j => mesJaimes.add(j.publication_id));
-  (rS.data || []).forEach(s => { abonnes[s.suivi_id] = (abonnes[s.suivi_id] || 0) + 1; if (s.suiveur_id === MOI) suivis.add(s.suivi_id); });
+  (rS.data || []).forEach(s => { PAIRES.add(s.suiveur_id + '|' + s.suivi_id); abonnes[s.suivi_id] = (abonnes[s.suivi_id] || 0) + 1; if (s.suiveur_id === MOI) suivis.add(s.suivi_id); });
   (rB.data || []).forEach(b => bloques.add(b.bloque_id));
   rP.data.forEach(personne);
   if (!P[MOI]){   // mon profil n'est pas « actif » ? on le lit quand même
@@ -457,6 +460,26 @@ function majTailleSujets(){
 let sel = null, survol = null;
 PERS.forEach(noeudPersonne);
 POSTS.slice(-MAX_POSTS).forEach(p => placerPost(p, false));
+majFilsSuivi();
+
+/* Fils entre personnes : l'une suit l'autre = pointillés ; les deux se suivent = trait plein */
+function majFilsSuivi(){
+  const voulu = new Map();
+  PAIRES.forEach(k => {
+    const [a, b] = k.split('|'); if (bloques.has(a) || bloques.has(b) || !P[a] || !P[b]) return;
+    const cle = a < b ? a + '|' + b : b + '|' + a; voulu.set(cle, (voulu.get(cle) || 0) + 1);
+  });
+  for (let i = links.length - 1; i >= 0; i--){
+    const l = links[i]; if (!l.s) continue;
+    if (!voulu.has(l.cle) || !byId.has(l.a.id) || !byId.has(l.b.id)){ links.splice(i, 1); l.a.nb.delete(l.b); l.b.nb.delete(l.a); }
+    else { l.s = voulu.get(l.cle); voulu.delete(l.cle); }
+  }
+  voulu.forEach((n, cle) => {
+    const [a, b] = cle.split('|');
+    lier(noeudPersonne(P[a]), noeudPersonne(P[b]), 120, .008);
+    const l = links[links.length - 1]; l.s = n; l.cle = cle;
+  });
+}
 
 /* Classement du mois : score = j'aime + 2 × réponses (30 derniers jours) */
 let top3 = [];
@@ -582,7 +605,9 @@ function dessiner(t){
     ctx.strokeStyle = (a.type === 'sponsor' || b.type === 'sponsor') ? C.lienPub : vers ? C.lienS : C.lienP;
     if (fort) ctx.strokeStyle = vers ? C.fortS : C.fortP;
     ctx.lineWidth = (fort ? 1.6 : 1)/k;
+    if (l.s){ ctx.strokeStyle = fort ? C.fortP : C.lienP; ctx.lineWidth = (fort ? 2.2 : 1.5)/k; ctx.setLineDash(l.s === 1 ? [5/k, 4/k] : []); }
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    if (l.s) ctx.setLineDash([]);
   }
   // 2) les bulles, des plus discrètes aux plus importantes
   const ordre = {topic:0, sponsor:1, post:2, person:3};
@@ -761,7 +786,7 @@ function cartePost(p, neuf){
   const a = P[p.auteur]; if (!a) return '';
   const reps = p.reps.filter(r => !bloques.has(r.a) && P[r.a]);
   return `<article class="post ${neuf ? 'neuf' : ''}" data-post="${p.id}">
-    <div class="p-tete">${avatar(a)}<div><button class="p-nom" data-act="personne" data-id="${a.id}">${esc(a.nom)}${top3.includes(a.id) ? ' <span style="color:var(--or)">♛</span>' : ''}</button>
+    <div class="p-tete">${avatar(a)}<div><button class="p-nom" data-act="personne" data-id="${a.id}">${esc(a.nom)}${a.role === 'prof' ? ' <span class="m-prof">🎓 Prof</span>' : ''}${top3.includes(a.id) ? ' <span style="color:var(--or)">♛</span>' : ''}</button>
       <div class="p-meta">${esc(a.fil)}${a.etab ? ' · ' + esc(a.etab) : ''} · ${ilya(p.t)}</div></div>${a.id !== MOI ? `<button class="p-suivre ${suivis.has(a.id) ? 'suivi' : ''}" data-act="suivre" data-id="${a.id}">${suivis.has(a.id) ? 'Abonné ✓' : '+ Suivre'}</button>` : ''}</div>
     ${p.texte ? `<p class="p-txt">${texteAvecSujets(p.texte)}</p>` : ''}
     ${p.photo ? `<img class="p-photo" src="${esc(p.photo)}" alt="Photo de la publication" loading="lazy">` : ''}
@@ -782,7 +807,7 @@ function ouvrir(n, discret){
     const p = n.ref, mes = POSTS.filter(x => x.auteur === p.id).sort((a,b) => b.t-a.t);
     const rang = top3.indexOf(p.id), recus = mes.reduce((s, x) => s + x.likes, 0);
     f.innerHTML = `<div class="f-tete">${avatar(p,'big')}<div><h3 id="ftitre">${esc(p.nom)}</h3><p>${esc(p.fil)}${p.classe ? ' · ' + esc(p.classe) : ''}${p.etab ? '<br>' + esc(p.etab) : ''}</p></div><button class="fermer" data-act="fermer" aria-label="Fermer">×</button></div>
-      <div class="badges">${p.role === 'prof' && p.verifie ? '<span class="badge v">✓ Prof vérifié</span>' : ''}${p.premium ? '<span class="badge">Premium</span>' : ''}${rang >= 0 ? `<span class="badge">♛ Top ${rang+1} du mois</span>` : ''}${suivis.has(p.id) ? '<span class="badge v">Dans ton réseau</span>' : ''}</div>
+      <div class="badges">${p.role === 'prof' ? '<span class="badge v">✓ Prof vérifié</span>' : ''}${p.premium ? '<span class="badge">Premium</span>' : ''}${rang >= 0 ? `<span class="badge">♛ Top ${rang+1} du mois</span>` : ''}${suivis.has(p.id) ? '<span class="badge v">Dans ton réseau</span>' : ''}</div>
       <div class="stats"><div><b>${mes.length}</b><span>publications</span></div><div><b>${abonnes[p.id] || 0}</b><span>abonnés</span></div><div><b>${recus}</b><span>j'aime reçus</span></div></div>
       ${p.id === MOI ? `<label class="gros" style="display:grid;place-items:center;cursor:pointer">${p.photo ? 'Changer ma photo' : 'Ajouter ma photo'}<input type="file" accept="image/*" id="maPhoto" hidden></label>
          <p class="p-meta">C'est ton profil. Ta photo remplace tes initiales sur la carte. Publie dans « Quoi de neuf ? » pour faire grandir ta toile.</p>`
@@ -857,19 +882,20 @@ document.addEventListener('click', async e => {
   }
   if (act === 'suivre'){
     const ajoute = !suivis.has(id);
-    ajoute ? suivis.add(id) : suivis.delete(id); abonnes[id] = Math.max(0, (abonnes[id] || 0) + (ajoute ? 1 : -1)); toutRafraichir();
+    ajoute ? suivis.add(id) : suivis.delete(id); abonnes[id] = Math.max(0, (abonnes[id] || 0) + (ajoute ? 1 : -1));
+    ajoute ? PAIRES.add(MOI + '|' + id) : PAIRES.delete(MOI + '|' + id); majFilsSuivi(); toutRafraichir();
     const { error } = ajoute
       ? await sb.from('suivis').insert({ suiveur_id: MOI, suivi_id: id })
       : await sb.from('suivis').delete().eq('suiveur_id', MOI).eq('suivi_id', id);
-    if (error && !/duplicate/i.test(error.message)){ ajoute ? suivis.delete(id) : suivis.add(id); abonnes[id] += ajoute ? -1 : 1; toutRafraichir(); return toast(phrase(error)); }
-    return toast(ajoute ? 'Tu suis ' + P[id].nom + '. Sa bulle rejoint ton réseau.' : 'Tu ne suis plus ' + P[id].nom + '.');
+    if (error && !/duplicate/i.test(error.message)){ ajoute ? suivis.delete(id) : suivis.add(id); abonnes[id] += ajoute ? -1 : 1; ajoute ? PAIRES.delete(MOI + '|' + id) : PAIRES.add(MOI + '|' + id); majFilsSuivi(); toutRafraichir(); return toast(phrase(error)); }
+    return toast(ajoute ? 'Tu suis ' + P[id].nom + '. Un fil vous relie sur la carte.' : 'Tu ne suis plus ' + P[id].nom + '.');
   }
   if (act === 'bloquer'){
     if (!confirm('Bloquer ' + P[id].nom + ' ? Vous ne verrez plus les publications l\'un de l\'autre.')) return;
     const { error } = await sb.from('blocages').insert({ bloqueur_id: MOI, bloque_id: id });
     if (error && !/duplicate/i.test(error.message)) return toast(phrase(error));
     if (suivis.has(id)){ suivis.delete(id); await sb.from('suivis').delete().eq('suiveur_id', MOI).eq('suivi_id', id); }
-    bloques.add(id); fermer(); toutRafraichir();
+    bloques.add(id); PAIRES.delete(MOI + '|' + id); majFilsSuivi(); fermer(); toutRafraichir();
     return toast('Compte bloqué. Tu ne verras plus ses publications.');
   }
   if (act === 'signaler-profil' || act === 'signaler-pub') return demanderSignalement(act === 'signaler-pub' ? { publication_id: id } : { profil_id: id });
@@ -1221,10 +1247,11 @@ async function rattraper(){
   try {
     const depuis = new Date(dernierCharge - 15000).toISOString(); dernierCharge = Date.now();
     const vus = POSTS.slice(-MAX_POSTS).map(p => p.id);
-    const [{ data: pr }, { data: pubs }, { data: maj }] = await Promise.all([
+    const [{ data: pr }, { data: pubs }, { data: maj }, { data: sv }] = await Promise.all([
       sb.from('profils').select(COLS_PROFIL).eq('statut', 'actif').gte('cree_le', depuis),
       sb.from('publications').select(COLS_PUB).gte('cree_le', depuis).order('cree_le').limit(200),
-      vus.length ? sb.from('publications').select('id, nb_jaime, total_soutien, statut').in('id', vus) : Promise.resolve({ data: [] })]);
+      vus.length ? sb.from('publications').select('id, nb_jaime, total_soutien, statut').in('id', vus) : Promise.resolve({ data: [] }),
+      sb.from('suivis').select('suiveur_id, suivi_id').limit(5000)]);
     (pr || []).forEach(d => { if (!P[d.id]) noeudPersonne(personne(d)); });
     (pubs || []).forEach(r => {
       if (r.statut !== 'visible' || bloques.has(r.auteur_id) || !P[r.auteur_id]) return;
@@ -1234,6 +1261,8 @@ async function rattraper(){
       if (r.statut !== 'visible') return enleverPost(r.id);
       const p = postPar(r.id); if (p){ p.likes = r.nb_jaime; p.tips = r.total_soutien || 0; p.paye = p.tips > 0; }
     });
+    if (sv){ PAIRES.clear(); Object.keys(abonnes).forEach(k => delete abonnes[k]);
+      sv.forEach(x => { PAIRES.add(x.suiveur_id + '|' + x.suivi_id); abonnes[x.suivi_id] = (abonnes[x.suivi_id] || 0) + 1; }); majFilsSuivi(); }
     if (maj){ const presents = new Set(maj.map(r => r.id)); vus.forEach(id => { if (!presents.has(id)) enleverPost(id); }); }
     toutRafraichir();
   } catch(e){ /* pas de réseau : on réessaiera */ }
@@ -1348,7 +1377,7 @@ const GUIDE = [
   ['❤️', 'Aimer, répondre, suivre', `<ul>
     <li><b>❤ J'aime</b> : touche le cœur sous une publication (encore une fois pour retirer).</li>
     <li><b>Répondre</b> : écris ta réponse sous la publication.</li>
-    <li><b>Suivre</b> : ouvre la fiche d'un élève et touche « Suivre ». Il rejoint <b>ton réseau</b>.</li>
+    <li><b>Suivre</b> : ouvre la fiche d'un élève et touche « Suivre ». Il rejoint <b>ton réseau</b> et un fil violet relie vos bulles (pointillés : un seul suit ; trait plein : vous vous suivez tous les deux).</li>
     <li>Les j'aime et réponses reçus te font monter au <b>classement du mois</b> (menu ☰).</li></ul>`],
   ['🔎', 'Chercher et filtrer', `<ul>
     <li>Dans la <b>barre de recherche</b>, écris un nom, une école ou un #sujet, puis appuie sur <b>Entrée</b>.</li>
