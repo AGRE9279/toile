@@ -99,6 +99,8 @@ h4{margin:16px 0 8px;font-size:14px;color:var(--mute);font-weight:600}
 .av{width:38px;height:38px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:700;font-size:13px;color:#fff;background:radial-gradient(circle at 35% 30%,#b79bff,#5b2fc7);background-size:cover;background-position:center;border:0;padding:0;box-shadow:0 0 0 2px #8b5cf6}
 .av.prem{box-shadow:0 0 0 2px var(--or)}
 .av.big{width:58px;height:58px;font-size:19px}
+.p-suivre{margin-left:auto;flex:none;height:32px;padding:0 12px;border-radius:16px;border:0;background:var(--vio);color:#fff;font-weight:600;font-size:13px}
+.p-suivre.suivi{background:var(--pan2);color:var(--vio2);border:1px solid var(--actif)}
 .p-nom{background:none;border:0;padding:0;font-weight:600;text-align:left;font-size:15px}
 .p-meta{font-size:13px;color:var(--mute);line-height:1.3}
 .p-txt{margin:8px 0 6px;font-size:15.5px;overflow-wrap:anywhere}
@@ -751,7 +753,7 @@ function cartePost(p, neuf){
   const reps = p.reps.filter(r => !bloques.has(r.a) && P[r.a]);
   return `<article class="post ${neuf ? 'neuf' : ''}" data-post="${p.id}">
     <div class="p-tete">${avatar(a)}<div><button class="p-nom" data-act="personne" data-id="${a.id}">${esc(a.nom)}${top3.includes(a.id) ? ' <span style="color:var(--or)">♛</span>' : ''}</button>
-      <div class="p-meta">${esc(a.fil)}${a.etab ? ' · ' + esc(a.etab) : ''} · ${ilya(p.t)}</div></div></div>
+      <div class="p-meta">${esc(a.fil)}${a.etab ? ' · ' + esc(a.etab) : ''} · ${ilya(p.t)}</div></div>${a.id !== MOI ? `<button class="p-suivre ${suivis.has(a.id) ? 'suivi' : ''}" data-act="suivre" data-id="${a.id}">${suivis.has(a.id) ? 'Abonné ✓' : '+ Suivre'}</button>` : ''}</div>
     ${p.texte ? `<p class="p-txt">${texteAvecSujets(p.texte)}</p>` : ''}
     ${p.photo ? `<img class="p-photo" src="${esc(p.photo)}" alt="Photo de la publication" loading="lazy">` : ''}
     ${p.tips || p.boost ? `<div class="gain">${p.boost ? 'Boostée · ' : ''}${p.tips ? fcfa(p.tips) + ' de soutien reçu' : ''}</div>` : ''}
