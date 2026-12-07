@@ -307,7 +307,7 @@ h4{margin:16px 0 8px;font-size:14px;color:var(--mute);font-weight:600}
         <button class="publier" type="submit">Publier</button>
       </div>
     </form>
-    <h4>Créateurs du mois</h4>
+    <h4>Meilleurs élèves du mois</h4>
     <div class="top" id="top"></div>
     <h4>Fil récent</h4>
     <div id="fil"></div>
@@ -514,12 +514,20 @@ function majFilsSuivi(){
   });
 }
 
-/* Classement du mois : score = j'aime + 2 × réponses (30 derniers jours) */
+/* Classement du mois (30 derniers jours) : la couronne récompense L'ÉTUDE.
+   Défi du jour, Mes erreurs, quiz, meilleures réponses, aide aux autres (5 réponses par jour au plus) ;
+   les j'aime comptent peu (1 point pour 5 j'aime reçus). Les pourboires ne donnent pas de points. */
 let top3 = [];
 const SEUIL_COURONNE = 10;   // points minimum pour gagner la couronne ♛ (à changer ici si besoin)
 function classement(){
   const sc = {}, depuis = Date.now() - 30*864e5;
-  POSTS.forEach(p => { if (p.t > depuis) sc[p.auteur] = (sc[p.auteur]||0) + p.likes + 2*p.reps.filter(r => r.a !== p.auteur).length + p.tips/50; });   // ses propres réponses ne comptent pas
+  const jaimes = {}, aides = {};
+  POSTS.forEach(p => {
+    if (p.t > depuis) jaimes[p.auteur] = (jaimes[p.auteur]||0) + p.likes;
+    p.reps.forEach(r => { if (r.t > depuis && r.a !== p.auteur){ const k = r.a + '|' + new Date(r.t).toISOString().slice(0, 10); aides[k] = (aides[k]||0) + 1; } });   // aider un autre élève
+  });
+  Object.entries(jaimes).forEach(([id, n]) => sc[id] = (sc[id]||0) + Math.floor(n / 5));   // 1 point pour 5 j'aime
+  Object.entries(aides).forEach(([k, n]) => { const id = k.split('|')[0]; sc[id] = (sc[id]||0) + Math.min(n, 5); });   // 1 point par réponse, 5 par jour au plus
   POSTS.forEach(p => { if (p.t > depuis && p.best){ const r = p.reps.find(x => x.id === p.best); if (r && r.a !== p.auteur) sc[r.a] = (sc[r.a]||0) + 5; } });   // meilleure réponse : +5
   QRES.forEach(r => { if (new Date(r.cree_le).getTime() > depuis) sc[r.profil_id] = (sc[r.profil_id]||0) + r.score; });   // quiz : 1 point par bonne réponse
   DPTS.forEach(r => { sc[r.profil_id] = (sc[r.profil_id]||0) + r.points; });   // défi du jour (30 derniers jours)
@@ -884,7 +892,7 @@ function rendreFil(){
   derniers.clear();
   $('#top').innerHTML = top3.map((id, i) => { const p = P[id];
     return `<button data-act="personne" data-id="${id}"><b><span style="color:var(--or)">♛</span> ${esc(p.nom)}</b>${esc(p.fil)}<br><em>${i+1}<sup>${i ? 'e' : 'er'}</sup> · ${p.score} pts</em></button>`; }).join('')
-    || `<p class="p-meta" style="margin:0">La couronne ♛ se gagne à partir de ${SEUIL_COURONNE} points ce mois-ci : 1 point par j'aime, 2 points par réponse d'un autre élève, 1 point par bonne réponse aux quiz, et les points du défi du jour et de « Mes erreurs ».</p>`;
+    || `<p class="p-meta" style="margin:0">La couronne ♛ récompense l'étude : défi du jour, « Mes erreurs », quiz, meilleures réponses et aide aux autres. Il faut au moins ${SEUIL_COURONNE} points ce mois-ci.</p>`;
 }
 function toutRafraichir(){ classement(); if (!document.activeElement?.closest('form[data-rep]')) rendreFil(); rafraichirFiche(); }
 
@@ -1740,7 +1748,7 @@ async function repondreErreur(j){
 function panneauClassement(portee){
   const moi = P[MOI];
   const liste = PERS.filter(p => !bloques.has(p.id) && (portee === 'tous' || (moi.etab && p.etab === moi.etab))).sort((a,b) => b.score - a.score).slice(0, 50);
-  panneau('Classement du mois', `<p class="p-meta">Score = j'aime + 2 × réponses des autres + 5 par meilleure réponse + 1 par bonne réponse aux quiz + les points du défi du jour et de « Mes erreurs », ce mois-ci. Couronne ♛ pour les 3 premiers ayant au moins ${SEUIL_COURONNE} points.</p>
+  panneau('Classement du mois', `<p class="p-meta">La couronne ♛ récompense <b>l'étude</b>. Points du mois : 🔥 défi du jour (+2, +1 par bonne réponse, +3 si tout est juste, +5 tous les 7 jours) · 🔁 Mes erreurs (+1 par erreur réussie, +3 si maîtrisée) · 📝 quiz (+1 par bonne réponse) · ✓ meilleure réponse (+5) · 🤝 réponse à un autre élève (+1, 5 par jour au plus) · ❤ 5 j'aime reçus (+1). Couronne pour les 3 premiers ayant au moins ${SEUIL_COURONNE} points.</p>
     <div class="onglets"><button data-cl="tous" aria-pressed="${portee === 'tous'}">Tout Toile</button>${moi.etab ? `<button data-cl="etab" aria-pressed="${portee !== 'tous'}">Mon établissement</button>` : ''}</div>
     <div class="liste">${liste.map((p, i) => ligne(`<b style="width:22px">${i+1}</b>${pastille(p)}<span>${esc(p.nom)}${top3.includes(p.id) ? ' <span style="color:var(--or)">♛</span>' : ''}<small>${esc(p.fil)}</small></span>`,
       `${p.score} pts`, `data-act="personne" data-id="${p.id}"`)).join('')}</div>`);
@@ -1755,7 +1763,7 @@ const GUIDE = [
     <li><b style="color:var(--vio2)">Grosses bulles violettes</b> : les élèves (avec leur photo). Ta bulle a un <b style="color:var(--rose)">contour rose en pointillés</b>.</li>
     <li><b style="color:var(--rose)">Petits points lumineux</b> : les publications. Un point qui « pulse » vient d'arriver.</li>
     <li><b style="color:var(--vert)">Cercles verts</b> : les sujets (#bac, #menuiserie…). Plus un sujet a de publications, plus il est gros.</li>
-    <li><b style="color:var(--or)">Halo doré</b> : une publication qui a reçu du soutien. <b style="color:var(--or)">Couronne</b> : les 3 meilleurs créateurs du mois.</li>
+    <li><b style="color:var(--or)">Halo doré</b> : une publication qui a reçu du soutien. <b style="color:var(--or)">Couronne</b> : les 3 élèves qui ont le plus étudié ce mois-ci (défi du jour, Mes erreurs, quiz, meilleures réponses).</li>
     <li>Les <b>fils</b> relient chaque publication à son auteur et à ses sujets : tu vois qui parle de quoi.</li></ul>`],
   ['👆', 'Se déplacer', `<ul>
     <li><b>Glisse</b> un doigt pour te déplacer, <b>pince</b> avec deux doigts (ou la molette) pour zoomer.</li>
