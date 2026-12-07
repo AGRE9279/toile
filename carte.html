@@ -121,6 +121,7 @@ h4{margin:16px 0 8px;font-size:14px;color:var(--mute);font-weight:600}
 .mp-b small{display:block;font-size:11px;opacity:.75;margin-top:2px}
 .mp-info{font-size:12px;color:var(--mute);background:var(--pan2);border-radius:10px;padding:6px 10px;margin:4px 0 8px}
 .mp-sig{background:none;border:0;color:inherit;text-decoration:underline;font:inherit;padding:0;cursor:pointer}
+.qz-c[data-act]{width:100%;border:0;color:inherit;font:inherit;text-align:left}
 .df-serie{display:flex;gap:12px;align-items:center;background:var(--pan2);border-radius:14px;padding:12px 14px;margin:8px 0}
 .df-serie b{font-size:28px;color:var(--or);white-space:nowrap}
 .df-serie small{color:var(--mute)}
@@ -522,6 +523,7 @@ function classement(){
   POSTS.forEach(p => { if (p.t > depuis && p.best){ const r = p.reps.find(x => x.id === p.best); if (r && r.a !== p.auteur) sc[r.a] = (sc[r.a]||0) + 5; } });   // meilleure réponse : +5
   QRES.forEach(r => { if (new Date(r.cree_le).getTime() > depuis) sc[r.profil_id] = (sc[r.profil_id]||0) + r.score; });   // quiz : 1 point par bonne réponse
   DPTS.forEach(r => { sc[r.profil_id] = (sc[r.profil_id]||0) + r.points; });   // défi du jour (30 derniers jours)
+  RPTS.forEach(r => { sc[r.profil_id] = (sc[r.profil_id]||0) + r.points; });   // Mes erreurs : révisions réussies
   PERS.forEach(p => p.score = Math.round(sc[p.id]||0));
   top3 = PERS.filter(p => p.score >= SEUIL_COURONNE && !bloques.has(p.id)).sort((a,b) => b.score - a.score).slice(0,3).map(p => p.id);
 }
@@ -882,7 +884,7 @@ function rendreFil(){
   derniers.clear();
   $('#top').innerHTML = top3.map((id, i) => { const p = P[id];
     return `<button data-act="personne" data-id="${id}"><b><span style="color:var(--or)">♛</span> ${esc(p.nom)}</b>${esc(p.fil)}<br><em>${i+1}<sup>${i ? 'e' : 'er'}</sup> · ${p.score} pts</em></button>`; }).join('')
-    || `<p class="p-meta" style="margin:0">La couronne ♛ se gagne à partir de ${SEUIL_COURONNE} points ce mois-ci : 1 point par j'aime, 2 points par réponse d'un autre élève, 1 point par bonne réponse aux quiz, et les points du défi du jour.</p>`;
+    || `<p class="p-meta" style="margin:0">La couronne ♛ se gagne à partir de ${SEUIL_COURONNE} points ce mois-ci : 1 point par j'aime, 2 points par réponse d'un autre élève, 1 point par bonne réponse aux quiz, et les points du défi du jour et de « Mes erreurs ».</p>`;
 }
 function toutRafraichir(){ classement(); if (!document.activeElement?.closest('form[data-rep]')) rendreFil(); rafraichirFiche(); }
 
@@ -897,6 +899,10 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const id = b.dataset.id, act = b.dataset.act;
   if (act === 'fermer') return fermer();
+  if (act === 'erreur-go'){ if (revue){ revue.i = 0; revue.res = null; } return ecranRevue(); }
+  if (act === 'erreur-rep') return repondreErreur(+id);
+  if (act === 'erreur-suite'){ if (revue){ revue.i++; revue.res = null; } return ecranRevue(); }
+  if (act === 'erreurs-liste') return panneauErreurs();
   if (act === 'conv') return ouvrirConv(id);
   if (act === 'messages-liste') return panneauMessages();
   if (act === 'signaler-msg') return demanderSignalement({ message_id: id });
@@ -1329,6 +1335,8 @@ async function rattraper(){
     await chargerQRES();
     await chargerDefis();
     await chargerMessages();
+    await chargerRevisions();
+    await compterErreurs();
     toutRafraichir();
   } catch(e){ /* pas de réseau : on réessaiera */ }
   rattrapeEnCours = false;
@@ -1366,7 +1374,7 @@ const IC = {
 };
 const MENU = [
   ['Explorer', [['carte','La carte'], ['fil','Fil récent'], ['reseau','Mon réseau'], ['profil','Mon profil'], ['classement','Classement']]],
-  ['Étudier', [['defijour','Défi du jour'], ['quiz','Quiz et révisions']]],
+  ['Étudier', [['defijour','Défi du jour'], ['erreurs','Mes erreurs'], ['quiz','Quiz et révisions']]],
   ['Ensemble', [['messages','Messages'], ['groupes','Groupes'], ['annonces','Petites annonces'], ['defis','Défis']]],
   ['Gagner', [['paiements','Payer et être payé'], ['portefeuille','Mon portefeuille'], ['fiches','Fiches et tutos'], ['prof','Espace prof'], ['parrainage','Parrainage']]],
   ['', [['premium','Toile Premium']]],
@@ -1383,7 +1391,7 @@ function rendreMenu(){
       <button class="fermer" id="menuFermer" aria-label="Fermer le menu">×</button></div>
     ${(moi.role === 'admin' ? [...MENU, ['Administration', [['admin','Tableau de bord admin']]]] : MENU).map(([titre, items]) => `${titre ? `<h5>${titre}</h5>` : '<div style="height:10px"></div>'}${items.map(([k, lab]) =>
       `<button class="m-item ${k === 'premium' ? 'prem' : ''}" data-menu="${k}" ${k === menuActif ? 'aria-current="page"' : ''}>${svgI(k)}${lab}${
-        k === 'theme' ? `<span class="etat-t">${C === COUL.sombre ? 'Sombre' : 'Clair'}</span>` : k === 'messages' && nbNonLus() ? `<span class="m-nb">${nbNonLus()}</span>` : ''}</button>`).join('')}`).join('')}`;
+        k === 'theme' ? `<span class="etat-t">${C === COUL.sombre ? 'Sombre' : 'Clair'}</span>` : k === 'messages' && nbNonLus() ? `<span class="m-nb">${nbNonLus()}</span>` : k === 'erreurs' && nbErreurs ? `<span class="m-nb" style="background:var(--or);color:#2b1a00">${nbErreurs}</span>` : ''}</button>`).join('')}`).join('')}`;
 }
 function ouvrirMenu(){
   rendreMenu(); const m = $('#menu');
@@ -1478,7 +1486,7 @@ async function validerQuiz(f){
     e.innerHTML = `<b style="color:${ok ? 'var(--vert)' : 'var(--rose)'}">${ok ? '✓ Bonne réponse' : '✗ Mauvaise réponse'}</b>${c.explication ? ' · ' + esc(c.explication) : ''}`;
   });
   btn.remove();
-  f.insertAdjacentHTML('afterbegin', `<div class="resolu" style="font-size:16px"><b class="ok">Score : ${data.score}/${data.total}</b>${data.premiere ? ` · +${data.score} point${data.score > 1 ? 's' : ''} au classement` : ' · entraînement (points déjà comptés)'}</div>`);
+  f.insertAdjacentHTML('afterbegin', `<div class="resolu" style="font-size:16px"><b class="ok">Score : ${data.score}/${data.total}</b>${data.premiere ? ` · +${data.score} point${data.score > 1 ? 's' : ''} au classement` : ' · entraînement (points déjà comptés)'}${data.score < data.total ? ' · les questions ratées reviendront demain dans « Mes erreurs »' : ''}</div>`);
   if (data.premiere){ mesQuiz[q.id] = { quiz_id: q.id, score: data.score, total: data.total }; QRES.push({ profil_id: MOI, quiz_id: q.id, score: data.score, cree_le: new Date().toISOString() }); toutRafraichir(); }
   $('#fiche').scrollTop = 0;
 }
@@ -1564,7 +1572,7 @@ async function panneauDefi(){
   const bonus = !data.fait && (s + 1) % 7 === 0 ? '<p class="p-meta" style="color:var(--or)">Fais-le aujourd\'hui : bonus de +5 points pour 7 jours d\'affilée !</p>' : '';
   if (data.fait){
     return panneau('Défi du jour', `${serie}<div class="resolu" style="font-size:16px"><b class="ok">Défi fait : ${data.score}/${qs.length}</b> · +${data.points} points au classement</div>
-      <p class="p-meta">Voici ta correction. Un nouveau défi arrive demain.</p>${questionsDefi(qs, data.reponses, true)}
+      <p class="p-meta">Voici ta correction. Un nouveau défi arrive demain.${data.score < qs.length ? ' Les questions ratées reviendront demain dans « Mes erreurs ».' : ''}</p>${questionsDefi(qs, data.reponses, true)}
       <div class="liens-mod"><button data-act="quiz-liste">Continuer avec les quiz →</button></div>`);
   }
   panneau('Défi du jour', `${serie}${bonus}<p class="p-meta">${qs.length} questions rapides, choisies pour ton niveau. Un seul essai par jour. Points : +2 pour le défi, +1 par bonne réponse, +3 si tout est juste.</p>
@@ -1666,10 +1674,73 @@ sb.channel('toile-messages')
   })
   .subscribe();
 
+/* =========================================================
+   MES ERREURS : les questions ratées reviennent après 1, 3 puis 7 jours (révision espacée).
+   Les bonnes réponses restent dans la base (fonctions mes_erreurs / revoir_erreur).
+   ========================================================= */
+IC.erreurs = '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/><path d="M12 8v4l2.5 2.5"/>';
+let RPTS = [], nbErreurs = 0, revue = null;
+async function chargerRevisions(){
+  const depuis = new Date(Date.now() - 30*864e5).toISOString();
+  const { data } = await sb.from('revisions').select('profil_id, points, cree_le').gte('cree_le', depuis).gt('points', 0).limit(10000);
+  if (data) RPTS = data;
+}
+async function compterErreurs(){
+  const { count } = await sb.from('erreurs').select('question_id', { count: 'exact', head: true }).eq('profil_id', MOI).is('maitrisee_le', null).lte('prochaine', jourCI());
+  nbErreurs = count || 0;
+}
+Promise.all([chargerRevisions(), compterErreurs()]).then(toutRafraichir).catch(() => {});
+const pl = (n, mot) => n + ' ' + mot + (n > 1 ? 's' : '');
+async function panneauErreurs(){
+  menuActif = 'erreurs';
+  panneau('Mes erreurs', '<p class="p-meta">Chargement…</p>');
+  const { data, error } = await sb.rpc('mes_erreurs');
+  if (menuActif !== 'erreurs') return;
+  if (error) return panneau('Mes erreurs', `<p class="p-meta">${esc(phrase(error))}</p>`);
+  revue = { liste: data.a_revoir || [], i: 0, res: null, bilan: { ok: 0, ko: 0, pts: 0, maitr: 0 } };
+  nbErreurs = revue.liste.length;
+  const av = data.a_venir || [], n = revue.liste.length;
+  panneau('Mes erreurs', `<p class="p-meta">Les questions ratées au défi du jour et aux quiz reviennent <b>1 jour</b>, puis <b>3 jours</b>, puis <b>7 jours</b> plus tard. Réussie 3 fois de suite, une question est <b>maîtrisée</b>. Ratée, elle recommence à 1 jour.</p>
+    ${n ? `<button class="gros" data-act="erreur-go" style="margin:8px 0">Revoir ${pl(n, 'question')} maintenant</button>` : '<div class="resolu"><b class="ok">Rien à revoir aujourd\'hui. Bravo !</b></div>'}
+    ${av.length ? `<h4>À venir</h4><div class="liste">${av.map(x => `<div class="ligne-l"><span><span class="df-mat">${esc(x.matiere)}</span>${esc(x.enonce)}</span><span class="d">${x.jours === 1 ? 'demain' : 'dans ' + x.jours + ' j'}</span></div>`).join('')}</div>` : ''}
+    ${data.maitrisees ? `<p class="p-meta" style="color:var(--vert)">✓ ${pl(data.maitrisees, 'question')} ${data.maitrisees > 1 ? 'maîtrisées' : 'maîtrisée'} : elles ne reviennent plus.</p>` : ''}
+    ${!n && !av.length && !data.maitrisees ? '<p class="p-meta">Aucune erreur pour l\'instant. Fais le défi du jour ou un quiz : les questions ratées viendront ici.</p>' : ''}`);
+}
+function ecranRevue(){
+  const r = revue; if (!r) return panneauErreurs();
+  const x = r.liste[r.i];
+  if (!x){
+    const b = r.bilan; nbErreurs = 0;
+    return panneau('Mes erreurs', `<div class="resolu" style="font-size:16px"><b class="ok">Révision finie : ${b.ok}/${b.ok + b.ko} réussies</b>${b.pts ? ` · +${b.pts} points` : ''}</div>
+      ${b.maitr ? `<p class="p-meta" style="color:var(--vert)">🎉 ${pl(b.maitr, 'question')} ${b.maitr > 1 ? 'maîtrisées' : 'maîtrisée'} !</p>` : ''}
+      ${b.ko ? `<p class="p-meta">${b.ko > 1 ? 'Les ' + b.ko + ' questions ratées reviennent' : 'La question ratée revient'} demain.</p>` : ''}
+      <div class="liens-mod"><button data-act="erreurs-liste">← Mes erreurs</button><button data-menu="defijour">Défi du jour →</button></div>`);
+  }
+  const res = r.res && !r.res.attente ? r.res : null;
+  panneau('Mes erreurs', `<p class="p-meta">Question ${r.i + 1} sur ${r.liste.length}</p>
+    <fieldset class="qz-q"><legend><span class="df-mat">${esc(x.matiere)}</span>${esc(x.enonce)}</legend>
+      ${x.choix.map((c, j) => { const cl = !res ? '' : j === res.bonne ? ' bon' : (j === res.choisi ? ' faux' : '');
+        return `<button class="qz-c${cl}" data-act="erreur-rep" data-id="${j}" ${res ? 'disabled' : ''}><span>${esc(c)}</span></button>`; }).join('')}
+      ${res ? `<div class="qz-expl"><b style="color:${res.ok ? 'var(--vert)' : 'var(--rose)'}">${res.ok ? (res.maitrisee ? '🎉 Maîtrisée ! Elle ne reviendra plus.' : '✓ Bonne réponse · elle reviendra dans ' + res.dans + ' jours') : '✗ Pas encore · elle revient demain'}</b>${res.explication ? ' · ' + esc(res.explication) : ''}</div>` : ''}
+    </fieldset>
+    ${res ? `<button class="gros" data-act="erreur-suite">${r.i + 1 < r.liste.length ? 'Question suivante' : 'Voir mon bilan'}</button>` : ''}`);
+}
+async function repondreErreur(j){
+  const r = revue; if (!r || r.res) return;
+  const x = r.liste[r.i]; r.res = { attente: true };
+  const { data, error } = await sb.rpc('revoir_erreur', { p_question: x.id, p_reponse: j });
+  if (error){ r.res = null; return toast((error.message || '').includes('PAS_ENCORE') ? 'Cette question n\'est pas encore à revoir.' : phrase(error)); }
+  r.res = { ...data, choisi: j };
+  data.ok ? r.bilan.ok++ : r.bilan.ko++;
+  r.bilan.pts += data.points || 0; if (data.maitrisee) r.bilan.maitr++;
+  if (data.points){ RPTS.push({ profil_id: MOI, points: data.points, cree_le: new Date().toISOString() }); toutRafraichir(); }
+  ecranRevue();
+}
+
 function panneauClassement(portee){
   const moi = P[MOI];
   const liste = PERS.filter(p => !bloques.has(p.id) && (portee === 'tous' || (moi.etab && p.etab === moi.etab))).sort((a,b) => b.score - a.score).slice(0, 50);
-  panneau('Classement du mois', `<p class="p-meta">Score = j'aime + 2 × réponses des autres + 5 par meilleure réponse + 1 par bonne réponse aux quiz + les points du défi du jour, ce mois-ci. Couronne ♛ pour les 3 premiers ayant au moins ${SEUIL_COURONNE} points.</p>
+  panneau('Classement du mois', `<p class="p-meta">Score = j'aime + 2 × réponses des autres + 5 par meilleure réponse + 1 par bonne réponse aux quiz + les points du défi du jour et de « Mes erreurs », ce mois-ci. Couronne ♛ pour les 3 premiers ayant au moins ${SEUIL_COURONNE} points.</p>
     <div class="onglets"><button data-cl="tous" aria-pressed="${portee === 'tous'}">Tout Toile</button>${moi.etab ? `<button data-cl="etab" aria-pressed="${portee !== 'tous'}">Mon établissement</button>` : ''}</div>
     <div class="liste">${liste.map((p, i) => ligne(`<b style="width:22px">${i+1}</b>${pastille(p)}<span>${esc(p.nom)}${top3.includes(p.id) ? ' <span style="color:var(--or)">♛</span>' : ''}<small>${esc(p.fil)}</small></span>`,
       `${p.score} pts`, `data-act="personne" data-id="${p.id}"`)).join('')}</div>`);
@@ -1805,6 +1876,7 @@ async function actionMenu(k){
       fermer(); setTimeout(() => toutVoir(true), 50); toast(suivis.size ? 'Seulement toi et les personnes que tu suis.' : 'Tu ne suis personne pour l\'instant : touche une bulle, puis « Suivre ».'); break;
     case 'profil': ouvrir(byId.get('P:'+MOI)); break;
     case 'defijour': panneauDefi(); break;
+    case 'erreurs': panneauErreurs(); break;
     case 'quiz': panneauQuiz(); break;
     case 'classement': panneauClassement('tous'); break;
     case 'groupes': {
