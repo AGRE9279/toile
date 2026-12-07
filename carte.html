@@ -111,6 +111,10 @@ h4{margin:16px 0 8px;font-size:14px;color:var(--mute);font-weight:600}
 .resolu b.ok{color:var(--vert)}
 .reps p.best{border:1px solid rgba(52,211,153,.5);background:rgba(52,211,153,.10)}
 .btn-best{margin-left:6px;border:0;border-radius:12px;padding:2px 9px;font-size:12px;font-weight:700;background:var(--pan);color:var(--vert);border:1px solid rgba(52,211,153,.45)}
+.df-serie{display:flex;gap:12px;align-items:center;background:var(--pan2);border-radius:14px;padding:12px 14px;margin:8px 0}
+.df-serie b{font-size:28px;color:var(--or);white-space:nowrap}
+.df-serie small{color:var(--mute)}
+.df-mat{display:inline-block;font-size:11px;font-weight:800;color:var(--vio2);background:rgba(139,92,246,.18);border-radius:99px;padding:1px 8px;margin-right:6px}
 .qz-q{border:1px solid var(--ligne);border-radius:12px;padding:10px 12px;margin:10px 0}
 .qz-q legend{padding:0 4px;font-size:15px}
 .qz-c{display:flex;gap:9px;align-items:center;padding:8px 10px;border-radius:10px;margin-top:6px;background:var(--pan2);font-size:15px;cursor:pointer}
@@ -507,6 +511,7 @@ function classement(){
   POSTS.forEach(p => { if (p.t > depuis) sc[p.auteur] = (sc[p.auteur]||0) + p.likes + 2*p.reps.filter(r => r.a !== p.auteur).length + p.tips/50; });   // ses propres réponses ne comptent pas
   POSTS.forEach(p => { if (p.t > depuis && p.best){ const r = p.reps.find(x => x.id === p.best); if (r && r.a !== p.auteur) sc[r.a] = (sc[r.a]||0) + 5; } });   // meilleure réponse : +5
   QRES.forEach(r => { if (new Date(r.cree_le).getTime() > depuis) sc[r.profil_id] = (sc[r.profil_id]||0) + r.score; });   // quiz : 1 point par bonne réponse
+  DPTS.forEach(r => { sc[r.profil_id] = (sc[r.profil_id]||0) + r.points; });   // défi du jour (30 derniers jours)
   PERS.forEach(p => p.score = Math.round(sc[p.id]||0));
   top3 = PERS.filter(p => p.score >= SEUIL_COURONNE && !bloques.has(p.id)).sort((a,b) => b.score - a.score).slice(0,3).map(p => p.id);
 }
@@ -866,7 +871,7 @@ function rendreFil(){
   derniers.clear();
   $('#top').innerHTML = top3.map((id, i) => { const p = P[id];
     return `<button data-act="personne" data-id="${id}"><b><span style="color:var(--or)">♛</span> ${esc(p.nom)}</b>${esc(p.fil)}<br><em>${i+1}<sup>${i ? 'e' : 'er'}</sup> · ${p.score} pts</em></button>`; }).join('')
-    || `<p class="p-meta" style="margin:0">La couronne ♛ se gagne à partir de ${SEUIL_COURONNE} points ce mois-ci : 1 point par j'aime, 2 points par réponse d'un autre élève, 1 point par bonne réponse aux quiz.</p>`;
+    || `<p class="p-meta" style="margin:0">La couronne ♛ se gagne à partir de ${SEUIL_COURONNE} points ce mois-ci : 1 point par j'aime, 2 points par réponse d'un autre élève, 1 point par bonne réponse aux quiz, et les points du défi du jour.</p>`;
 }
 function toutRafraichir(){ classement(); if (!document.activeElement?.closest('form[data-rep]')) rendreFil(); rafraichirFiche(); }
 
@@ -1306,6 +1311,7 @@ async function rattraper(){
       sv.forEach(x => { PAIRES.add(x.suiveur_id + '|' + x.suivi_id); abonnes[x.suivi_id] = (abonnes[x.suivi_id] || 0) + 1; }); majFilsSuivi(); }
     if (maj){ const presents = new Set(maj.map(r => r.id)); vus.forEach(id => { if (!presents.has(id)) enleverPost(id); }); }
     await chargerQRES();
+    await chargerDefis();
     toutRafraichir();
   } catch(e){ /* pas de réseau : on réessaiera */ }
   rattrapeEnCours = false;
@@ -1343,7 +1349,7 @@ const IC = {
 };
 const MENU = [
   ['Explorer', [['carte','La carte'], ['fil','Fil récent'], ['reseau','Mon réseau'], ['profil','Mon profil'], ['classement','Classement']]],
-  ['Étudier', [['quiz','Quiz et révisions']]],
+  ['Étudier', [['defijour','Défi du jour'], ['quiz','Quiz et révisions']]],
   ['Ensemble', [['messages','Messages'], ['groupes','Groupes'], ['annonces','Petites annonces'], ['defis','Défis']]],
   ['Gagner', [['paiements','Payer et être payé'], ['portefeuille','Mon portefeuille'], ['fiches','Fiches et tutos'], ['prof','Espace prof'], ['parrainage','Parrainage']]],
   ['', [['premium','Toile Premium']]],
@@ -1497,10 +1503,77 @@ document.addEventListener('submit', e => {
   else if (f.matches('form[data-creer-quiz]')){ e.preventDefault(); publierQuiz(f); }
 });
 
+/* =========================================================
+   DÉFI DU JOUR : 5 questions par jour, une série de jours 🔥
+   Les questions et les bonnes réponses restent dans la base (fonctions defi_du_jour / repondre_defi).
+   ========================================================= */
+IC.defijour = '<path d="M12 3c1 3 4 4.5 4 8.5a4 4 0 0 1-8 0c0-1.6.7-2.7 1.5-3.5.2 1.5 1 2.3 1.8 2.5C11 8 10.5 5.5 12 3Z"/><path d="M8 18.5c1 1.6 2.4 2.5 4 2.5s3-.9 4-2.5"/>';
+let DPTS = [];                // défis faits ces 30 derniers jours (pour le classement)
+let defiCourant = null;
+const jourCI = () => new Date().toISOString().slice(0, 10);   // la Côte d'Ivoire est à l'heure UTC
+async function chargerDefis(){
+  const depuis = new Date(Date.now() - 30*864e5).toISOString().slice(0, 10);
+  const { data } = await sb.from('defis_jour').select('profil_id, jour, points, fait_le').gte('jour', depuis).not('fait_le', 'is', null).limit(10000);
+  if (data) DPTS = data;
+}
+chargerDefis().then(() => {
+  toutRafraichir();
+  let deja = ''; try { deja = localStorage.getItem('toile-rappel-defi') || ''; } catch(e){}
+  if (MOI && deja !== jourCI() && !DPTS.some(r => r.profil_id === MOI && r.jour === jourCI())){
+    try { localStorage.setItem('toile-rappel-defi', jourCI()); } catch(e){}
+    setTimeout(() => toast('🔥 Ton défi du jour t\'attend : menu ☰ → Défi du jour.'), 2500);
+  }
+}).catch(() => {});
+
+function questionsDefi(qs, rep, fait){
+  return qs.map((x, i) => {
+    const ok = fait && rep && rep[i] === x.bonne;
+    return `<fieldset class="qz-q" data-i="${i}"><legend><span class="df-mat">${esc(x.matiere)}</span><b>${i+1}.</b> ${esc(x.enonce)}</legend>
+      ${x.choix.map((c, j) => { const cl = !fait ? '' : j === x.bonne ? ' bon' : (rep && j === rep[i] ? ' faux' : '');
+        return `<label class="qz-c${cl}"><input type="radio" name="d${i}" value="${j}" ${fait ? 'disabled' : ''} ${fait && rep && rep[i] === j ? 'checked' : ''}><span>${esc(c)}</span></label>`; }).join('')}
+      <div class="qz-expl" ${fait ? '' : 'hidden'}>${fait ? `<b style="color:${ok ? 'var(--vert)' : 'var(--rose)'}">${ok ? '✓ Bonne réponse' : '✗ Mauvaise réponse'}</b>${x.explication ? ' · ' + esc(x.explication) : ''}` : ''}</div></fieldset>`;
+  }).join('');
+}
+async function panneauDefi(){
+  menuActif = 'defijour';
+  panneau('Défi du jour', '<p class="p-meta">Chargement…</p>');
+  const { data, error } = await sb.rpc('defi_du_jour');
+  if (menuActif !== 'defijour') return;
+  if (error) return panneau('Défi du jour', `<p class="p-meta">${esc(phrase(error))}</p>`);
+  if (!data || data.vide) return panneau('Défi du jour', '<p class="p-meta">Pas encore assez de questions pour un défi. Les profs vont bientôt publier des quiz.</p>');
+  defiCourant = data;
+  const s = data.serie || 0, qs = data.questions || [];
+  const serie = `<div class="df-serie"><b>🔥 ${s}</b><span>jour${s > 1 ? 's' : ''} d'affilée<br><small>${data.fait ? 'Reviens demain pour continuer ta série.' : s ? 'Fais le défi aujourd\'hui, sinon ta série repart à zéro.' : 'Fais le défi chaque jour pour construire ta série.'}</small></span></div>`;
+  const bonus = !data.fait && (s + 1) % 7 === 0 ? '<p class="p-meta" style="color:var(--or)">Fais-le aujourd\'hui : bonus de +5 points pour 7 jours d\'affilée !</p>' : '';
+  if (data.fait){
+    return panneau('Défi du jour', `${serie}<div class="resolu" style="font-size:16px"><b class="ok">Défi fait : ${data.score}/${qs.length}</b> · +${data.points} points au classement</div>
+      <p class="p-meta">Voici ta correction. Un nouveau défi arrive demain.</p>${questionsDefi(qs, data.reponses, true)}
+      <div class="liens-mod"><button data-act="quiz-liste">Continuer avec les quiz →</button></div>`);
+  }
+  panneau('Défi du jour', `${serie}${bonus}<p class="p-meta">${qs.length} questions rapides, choisies pour ton niveau. Un seul essai par jour. Points : +2 pour le défi, +1 par bonne réponse, +3 si tout est juste.</p>
+    <form data-defi>${questionsDefi(qs, null, false)}<button class="gros" type="submit">Valider mes réponses</button></form>`);
+}
+async function validerDefi(f){
+  const d = defiCourant; if (!d) return;
+  const qs = d.questions || [];
+  const rep = qs.map((x, i) => { const c = f.querySelector(`input[name="d${i}"]:checked`); return c ? +c.value : -1; });
+  if (rep.includes(-1)) return toast('Réponds à toutes les questions avant de valider.');
+  const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
+  const { data, error } = await sb.rpc('repondre_defi', { p_reponses: rep });
+  if (error){ btn.disabled = false; return toast((error.message || '').includes('DEJA_FAIT') ? 'Tu as déjà fait le défi aujourd\'hui.' : phrase(error)); }
+  (data.correction || []).forEach((c, i) => { qs[i].bonne = c.bonne; qs[i].explication = c.explication; });
+  Object.assign(d, { fait: true, score: data.score, points: data.points, reponses: rep, serie: data.serie });
+  DPTS.push({ profil_id: MOI, jour: jourCI(), points: data.points, fait_le: new Date().toISOString() });
+  toutRafraichir();
+  toast(`+${data.points} points · série de ${data.serie} jour${data.serie > 1 ? 's' : ''} 🔥`);
+  panneauDefi();
+}
+document.addEventListener('submit', e => { if (e.target.matches('form[data-defi]')){ e.preventDefault(); validerDefi(e.target); } });
+
 function panneauClassement(portee){
   const moi = P[MOI];
   const liste = PERS.filter(p => !bloques.has(p.id) && (portee === 'tous' || (moi.etab && p.etab === moi.etab))).sort((a,b) => b.score - a.score).slice(0, 50);
-  panneau('Classement du mois', `<p class="p-meta">Score = j'aime + 2 × réponses des autres + 5 par meilleure réponse + 1 par bonne réponse aux quiz, ce mois-ci. Couronne ♛ pour les 3 premiers ayant au moins ${SEUIL_COURONNE} points.</p>
+  panneau('Classement du mois', `<p class="p-meta">Score = j'aime + 2 × réponses des autres + 5 par meilleure réponse + 1 par bonne réponse aux quiz + les points du défi du jour, ce mois-ci. Couronne ♛ pour les 3 premiers ayant au moins ${SEUIL_COURONNE} points.</p>
     <div class="onglets"><button data-cl="tous" aria-pressed="${portee === 'tous'}">Tout Toile</button>${moi.etab ? `<button data-cl="etab" aria-pressed="${portee !== 'tous'}">Mon établissement</button>` : ''}</div>
     <div class="liste">${liste.map((p, i) => ligne(`<b style="width:22px">${i+1}</b>${pastille(p)}<span>${esc(p.nom)}${top3.includes(p.id) ? ' <span style="color:var(--or)">♛</span>' : ''}<small>${esc(p.fil)}</small></span>`,
       `${p.score} pts`, `data-act="personne" data-id="${p.id}"`)).join('')}</div>`);
@@ -1635,6 +1708,7 @@ async function actionMenu(k){
       montre.reseau = true; document.querySelector('.chip[data-f=reseau]').setAttribute('aria-pressed', 'true');
       fermer(); setTimeout(() => toutVoir(true), 50); toast(suivis.size ? 'Seulement toi et les personnes que tu suis.' : 'Tu ne suis personne pour l\'instant : touche une bulle, puis « Suivre ».'); break;
     case 'profil': ouvrir(byId.get('P:'+MOI)); break;
+    case 'defijour': panneauDefi(); break;
     case 'quiz': panneauQuiz(); break;
     case 'classement': panneauClassement('tous'); break;
     case 'groupes': {
