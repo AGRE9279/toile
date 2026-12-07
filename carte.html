@@ -111,6 +111,15 @@ h4{margin:16px 0 8px;font-size:14px;color:var(--mute);font-weight:600}
 .resolu b.ok{color:var(--vert)}
 .reps p.best{border:1px solid rgba(52,211,153,.5);background:rgba(52,211,153,.10)}
 .btn-best{margin-left:6px;border:0;border-radius:12px;padding:2px 9px;font-size:12px;font-weight:700;background:var(--pan);color:var(--vert);border:1px solid rgba(52,211,153,.45)}
+.m-nb{margin-left:auto;background:var(--rose);color:#fff;border-radius:99px;padding:0 7px;font-size:12px;font-weight:800;min-width:20px;text-align:center;line-height:20px}
+#menuBtn{position:relative}
+#menuBtn.a-msg::after{content:'';position:absolute;top:3px;right:3px;width:10px;height:10px;border-radius:50%;background:var(--rose);box-shadow:0 0 0 2px var(--bg)}
+.mp-fil{display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow-y:auto;padding:6px 2px;margin:6px 0}
+.mp-b{max-width:82%;align-self:flex-start;background:var(--pan2);border-radius:14px 14px 14px 4px;padding:8px 12px}
+.mp-b.moi{align-self:flex-end;background:var(--vio);color:#fff;border-radius:14px 14px 4px 14px}
+.mp-b span{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
+.mp-b small{display:block;font-size:11px;opacity:.75;margin-top:2px}
+.mp-sig{background:none;border:0;color:inherit;text-decoration:underline;font:inherit;padding:0;cursor:pointer}
 .df-serie{display:flex;gap:12px;align-items:center;background:var(--pan2);border-radius:14px;padding:12px 14px;margin:8px 0}
 .df-serie b{font-size:28px;color:var(--or);white-space:nowrap}
 .df-serie small{color:var(--mute)}
@@ -839,6 +848,7 @@ function ouvrir(n, discret){
       ${p.id === MOI ? `<label class="gros" style="display:grid;place-items:center;cursor:pointer">${p.photo ? 'Changer ma photo' : 'Ajouter ma photo'}<input type="file" accept="image/*" id="maPhoto" hidden></label>
          <p class="p-meta">C'est ton profil. Ta photo remplace tes initiales sur la carte. Publie dans « Quoi de neuf ? » pour faire grandir ta toile.</p>`
         : `<button class="gros ${suivis.has(p.id) ? 'suivi' : ''}" data-act="suivre" data-id="${p.id}">${suivis.has(p.id) ? 'Abonné ✓' : 'Suivre'}</button>
+           ${peutEcrire(p.id) ? `<button class="gros" data-act="conv" data-id="${p.id}" style="background:var(--pan2);color:var(--vio2);margin-top:8px">✉ Écrire un message</button>` : ''}
            <div class="liens-mod"><button data-act="signaler-profil" data-id="${p.id}">Signaler</button><button data-act="bloquer" data-id="${p.id}">Bloquer</button></div>`}
       <h4>Publications</h4>${mes.slice(0,8).map(x => cartePost(x)).join('') || '<p class="p-meta">Rien pour le moment.</p>'}`;
   } else if (n.type === 'post'){
@@ -886,6 +896,9 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const id = b.dataset.id, act = b.dataset.act;
   if (act === 'fermer') return fermer();
+  if (act === 'conv') return ouvrirConv(id);
+  if (act === 'messages-liste') return panneauMessages();
+  if (act === 'signaler-msg') return demanderSignalement({ message_id: id });
   if (act === 'quiz-ouvrir') return ouvrirQuiz(id);
   if (act === 'quiz-liste') return panneauQuiz();
   if (act === 'quiz-filtre'){ quizFiltre = id || ''; return panneauQuiz(); }
@@ -1239,7 +1252,9 @@ $('#modal').addEventListener('click', async e => {
   else if ('renvoi' in b.dataset) envoyerRetrait();
   else if ('x' in b.dataset) $('#voile').hidden = true;
   else if (b.dataset.motif && aSignaler){
-    const { error } = await sb.from('signalements').insert({ auteur_id: MOI, motif: b.dataset.motif, ...aSignaler });
+    const { error } = aSignaler.message_id
+      ? await sb.rpc('signaler_message', { p_msg: aSignaler.message_id, p_motif: b.dataset.motif })
+      : await sb.from('signalements').insert({ auteur_id: MOI, motif: b.dataset.motif, ...aSignaler });
     $('#voile').hidden = true; aSignaler = null;
     toast(error ? phrase(error) : 'Merci. Un modérateur va vérifier.');
   }
@@ -1312,6 +1327,7 @@ async function rattraper(){
     if (maj){ const presents = new Set(maj.map(r => r.id)); vus.forEach(id => { if (!presents.has(id)) enleverPost(id); }); }
     await chargerQRES();
     await chargerDefis();
+    await chargerMessages();
     toutRafraichir();
   } catch(e){ /* pas de réseau : on réessaiera */ }
   rattrapeEnCours = false;
@@ -1366,7 +1382,7 @@ function rendreMenu(){
       <button class="fermer" id="menuFermer" aria-label="Fermer le menu">×</button></div>
     ${(moi.role === 'admin' ? [...MENU, ['Administration', [['admin','Tableau de bord admin']]]] : MENU).map(([titre, items]) => `${titre ? `<h5>${titre}</h5>` : '<div style="height:10px"></div>'}${items.map(([k, lab]) =>
       `<button class="m-item ${k === 'premium' ? 'prem' : ''}" data-menu="${k}" ${k === menuActif ? 'aria-current="page"' : ''}>${svgI(k)}${lab}${
-        k === 'theme' ? `<span class="etat-t">${C === COUL.sombre ? 'Sombre' : 'Clair'}</span>` : ''}</button>`).join('')}`).join('')}`;
+        k === 'theme' ? `<span class="etat-t">${C === COUL.sombre ? 'Sombre' : 'Clair'}</span>` : k === 'messages' && nbNonLus() ? `<span class="m-nb">${nbNonLus()}</span>` : ''}</button>`).join('')}`).join('')}`;
 }
 function ouvrirMenu(){
   rendreMenu(); const m = $('#menu');
@@ -1570,6 +1586,81 @@ async function validerDefi(f){
 }
 document.addEventListener('submit', e => { if (e.target.matches('form[data-defi]')){ e.preventDefault(); validerDefi(e.target); } });
 
+/* =========================================================
+   MESSAGES PRIVÉS : seulement entre personnes qui se suivent toutes les deux
+   (ou pour répondre à quelqu'un qui t'a écrit). Envoi par la fonction envoyer_message.
+   ========================================================= */
+let MSGS = [], convAvec = null;
+const nbNonLus = () => MSGS.filter(m => m.a_id === MOI && !m.lu && !bloques.has(m.de_id)).length;
+const mutuel = id => PAIRES.has(MOI + '|' + id) && PAIRES.has(id + '|' + MOI);
+const peutEcrire = id => id !== MOI && !bloques.has(id) && (mutuel(id) || P[MOI]?.role === 'admin' || MSGS.some(m => m.de_id === id && m.a_id === MOI));
+function majPastille(){ $('#menuBtn').classList.toggle('a-msg', nbNonLus() > 0); }
+async function chargerMessages(){
+  const { data } = await sb.from('messages').select('id, de_id, a_id, texte, lu, cree_le').order('cree_le', { ascending: false }).limit(1000);
+  if (data){ MSGS = data.reverse(); majPastille(); }
+}
+chargerMessages().catch(() => {});
+function conversations(){
+  const c = {};
+  MSGS.forEach(m => { const autre = m.de_id === MOI ? m.a_id : m.de_id; if (bloques.has(autre) || !P[autre]) return;
+    const x = c[autre] || (c[autre] = { id: autre, dernier: null, nl: 0 }); x.dernier = m; if (m.a_id === MOI && !m.lu) x.nl++; });
+  return Object.values(c).sort((a, b) => new Date(b.dernier.cree_le) - new Date(a.dernier.cree_le));
+}
+function panneauMessages(){
+  menuActif = 'messages'; convAvec = null;
+  const cs = conversations(), deja = new Set(cs.map(c => c.id));
+  const nouveaux = PERS.filter(p => p.id !== MOI && !deja.has(p.id) && peutEcrire(p.id));
+  panneau('Messages', `<p class="p-meta">Discute en privé avec les personnes que tu suis <b>et</b> qui te suivent. Ton numéro n'est jamais montré.</p>
+    <div class="liste">${cs.map(c => { const p = P[c.id], m = c.dernier;
+      return ligne(`<span><b>${esc(p.nom)}</b><small>${m.de_id === MOI ? 'Toi : ' : ''}${esc(m.texte.slice(0, 60))}</small></span>`,
+        c.nl ? `<span class="m-nb">${c.nl}</span>` : esc(ilya(new Date(m.cree_le).getTime())), `data-act="conv" data-id="${c.id}"`); }).join('')
+      || '<p class="p-meta">Aucune conversation pour l\'instant.</p>'}</div>
+    ${nouveaux.length ? `<h4>Écrire à</h4><div class="liste">${nouveaux.map(p => ligne(`<span><b>${esc(p.nom)}</b><small>${esc(p.fil)}</small></span>`, 'Écrire', `data-act="conv" data-id="${p.id}"`)).join('')}</div>`
+      : cs.length ? '' : '<p class="p-meta">Pour écrire à quelqu\'un, suivez-vous tous les deux : touche sa bulle sur la carte, puis « Suivre ».</p>'}`);
+}
+const bulleMsg = m => `<div class="mp-b ${m.de_id === MOI ? 'moi' : ''}"><span>${esc(m.texte)}</span><small>${esc(ilya(new Date(m.cree_le).getTime()))}${m.de_id !== MOI ? ` · <button class="mp-sig" data-act="signaler-msg" data-id="${m.id}">Signaler</button>` : ''}</small></div>`;
+function ouvrirConv(id){
+  const p = P[id]; if (!p) return;
+  const brouillon = $('#mpFil')?.dataset.avec === id ? ($('form[data-msg] textarea')?.value || '') : '';
+  menuActif = 'messages'; convAvec = id;
+  const fil = MSGS.filter(m => (m.de_id === id && m.a_id === MOI) || (m.de_id === MOI && m.a_id === id));
+  panneau(esc(p.nom), `<div class="mp-fil" id="mpFil" data-avec="${id}">${fil.map(bulleMsg).join('') || '<p class="p-meta">Écris le premier message.</p>'}</div>
+    ${peutEcrire(id) ? `<form data-msg="${id}"><textarea name="t" class="qz-in" maxlength="1000" rows="2" placeholder="Écris ton message…" required></textarea><button class="gros" type="submit">Envoyer</button></form>`
+      : '<p class="p-meta">Vous devez vous suivre tous les deux pour vous écrire.</p>'}
+    <div class="liens-mod"><button data-act="messages-liste">← Mes messages</button><button data-act="bloquer" data-id="${id}">Bloquer</button></div>`);
+  const f = $('#mpFil'); if (f) f.scrollTop = f.scrollHeight;
+  const ta = $('form[data-msg] textarea'); if (ta && brouillon) ta.value = brouillon;
+  marquerLus(id);
+}
+async function marquerLus(id){
+  const non = MSGS.filter(m => m.de_id === id && m.a_id === MOI && !m.lu); if (!non.length) return;
+  non.forEach(m => m.lu = true); majPastille();
+  await sb.rpc('marquer_lus', { p_de: id });
+}
+async function envoyerMsg(f){
+  const id = f.dataset.msg, ta = f.elements.t, t = ta.value.trim(); if (!t) return;
+  const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
+  const { data, error } = await sb.rpc('envoyer_message', { p_a: id, p_texte: t });
+  btn.disabled = false;
+  if (error){ const m = error.message || '';
+    return toast(m.includes('PAS_MUTUEL') ? 'Vous devez vous suivre tous les deux pour vous écrire.' : m.includes('BLOQUE') ? 'Impossible : l\'un de vous a bloqué l\'autre.'
+      : m.includes('TROP_DE_MESSAGES') ? 'Trop de messages d\'un coup : attends un peu.' : phrase(error)); }
+  if (data && !MSGS.some(m => m.id === data.id)) MSGS.push(data);
+  ta.value = '';
+  ouvrirConv(id); $('form[data-msg] textarea')?.focus();
+}
+document.addEventListener('submit', e => { if (e.target.matches('form[data-msg]')){ e.preventDefault(); envoyerMsg(e.target); } });
+sb.channel('toile-messages')
+  .on('postgres_changes', { event: 'INSERT', schema: 'toile', table: 'messages' }, ({ new: m }) => {
+    if (!m?.id || MSGS.some(x => x.id === m.id) || (m.de_id !== MOI && m.a_id !== MOI)) return;
+    MSGS.push(m);
+    if (m.a_id !== MOI || bloques.has(m.de_id)) return;
+    if ($('#mpFil')?.dataset.avec === m.de_id && !$('#fiche').hidden) return ouvrirConv(m.de_id);
+    majPastille(); toast('✉ Nouveau message de ' + (P[m.de_id]?.nom || 'quelqu\'un'));
+    if (menuActif === 'messages' && !$('#fiche').hidden && !$('#mpFil')) panneauMessages();
+  })
+  .subscribe();
+
 function panneauClassement(portee){
   const moi = P[MOI];
   const liste = PERS.filter(p => !bloques.has(p.id) && (portee === 'tous' || (moi.etab && p.etab === moi.etab))).sort((a,b) => b.score - a.score).slice(0, 50);
@@ -1717,7 +1808,7 @@ async function actionMenu(k){
       panneau('Groupes', `<p class="p-meta">Les établissements présents sur Toile. Touche-en un pour voir ses élèves sur la carte.</p>
         <div class="liste">${tri.map(([e, n]) => ligne(`<span><b>${esc(e)}</b>${e === moi.etab ? '<small>Mon établissement</small>' : ''}</span>`, `${n} membre${n > 1 ? 's' : ''}`, `data-grp="${esc(e)}"`)).join('')}</div>`); break;
     }
-    case 'messages': bientot('Messages', 'Discuter en privé avec les élèves que tu suis. Ton numéro n\'est jamais montré.', 9); break;
+    case 'messages': panneauMessages(); break;
     case 'annonces': bientot('Petites annonces', 'Stages, ventes de matériel, cours de soutien…', 8); break;
     case 'defis': bientot('Défis', 'Des défis sponsorisés avec une prime pour les meilleures publications.', 8); break;
     case 'paiements': panneauPaiements(); break;
