@@ -84,6 +84,7 @@ h2:first-child{margin-top:4px}
     <button role="tab" data-o="argent" aria-selected="false">Argent<span class="pastille" id="nbArg" hidden></span></button>
     <button role="tab" data-o="membres" aria-selected="false">Membres</button>
     <button role="tab" data-o="pubs" aria-selected="false">Publications</button>
+    <button role="tab" data-o="messages" aria-selected="false">Messages<span class="pastille" id="nbMsg" hidden></span></button>
   </nav>
 </header>
 <main id="contenu"><div id="porte">Chargement…</div></main>
@@ -132,7 +133,7 @@ function aller(o){
   onglet = o;
   document.querySelectorAll('nav [data-o]').forEach(b => b.setAttribute('aria-selected', b.dataset.o === o));
   C.innerHTML = '<div id="porte">Chargement…</div>';
-  ({tableau, signal, argent, membres, pubs})[o]().catch(e => { C.innerHTML = `<div class="vide">${esc(phrase(e))}</div>`; });
+  ({tableau, signal, argent, membres, pubs, messages})[o]().catch(e => { C.innerHTML = `<div class="vide">${esc(phrase(e))}</div>`; });
 }
 async function rpc(nom, args, bouton){
   if (bouton) bouton.disabled = true;
@@ -330,6 +331,60 @@ async function pubs(){
   const f = $('#fP'); f.value = filtrePub; f.onchange = () => { filtrePub = f.value; aller('pubs'); };
 }
 
+/* ================= MESSAGES PRIVÉS : alertes du filtre, conversations, mots surveillés ================= */
+let filtreAl = 'ouvert', convOuverte = null;
+const RAISON = { numero:'Numéro de téléphone', lien:'Lien internet', autre_appli:'Autre appli (WhatsApp…)', sexuel:'Sexuel', insulte:'Insulte', photo:'Demande de photo',
+  rencontre:'Rendez-vous', secret:'Secret', argent:'Argent', danger:'Danger / violence', autre:'Autre' };
+async function compterAlertes(){
+  const { count } = await sb.from('alertes_messages').select('id', { count: 'exact', head: true }).eq('statut', 'ouvert');
+  const p = $('#nbMsg'); p.hidden = !count; p.textContent = count || '';
+}
+async function messages(){
+  let q = sb.from('alertes_messages').select('*').order('cree_le', { ascending: false }).limit(200);
+  if (filtreAl !== 'tous') q = q.eq('statut', filtreAl);
+  const [{ data: A, error }, { data: CV, error: e2 }, { data: MOTS }] = await Promise.all([
+    q, sb.rpc('admin_conversations'), sb.from('mots_surveilles').select('mot, action, categorie').order('action').order('mot')]);
+  if (error) throw error; if (e2) throw e2;
+  const ids = [...new Set(A.flatMap(a => [a.de_id, a.a_id]).filter(Boolean))];
+  const pers = {}; if (ids.length){ const { data } = await sb.from('profils').select('id, nom, statut').in('id', ids); (data || []).forEach(p => pers[p.id] = p); }
+  const nom = id => esc(pers[id]?.nom || 'Inconnu');
+  let lu = '';
+  if (convOuverte){
+    const [a, b] = convOuverte.split('|');
+    const { data: M } = await sb.from('messages').select('de_id, texte, cree_le').or(`and(de_id.eq.${a},a_id.eq.${b}),and(de_id.eq.${b},a_id.eq.${a})`).order('cree_le').limit(300);
+    const c = (CV || []).find(x => x.a === a && x.b === b), n = id => esc(id === a ? c?.nom_a : c?.nom_b);
+    lu = (M || []).map(m => `<div class="meta"><b style="color:var(--ink)">${n(m.de_id)}</b> · ${date(m.cree_le)}</div><div class="texte">${esc(m.texte)}</div>`).join('') || '<div class="meta">Aucun message.</div>';
+  }
+  compterAlertes();
+  C.innerHTML = `<p class="aide">Chaque message privé passe par un filtre automatique. <b>Bloqué</b> : le message n'est pas parti. <b>Alerte</b> : il est parti, mais tu en reçois une copie. Tu ne vois pas les autres conversations entre élèves.</p>
+    <h2>Alertes du filtre</h2>
+    <div class="outils"><select id="fAl" aria-label="Filtrer"><option value="ouvert">À traiter</option><option value="traite">Traitées</option><option value="tous">Toutes</option></select></div>
+    ${A.length ? A.map(x => `<div class="carte">
+        <div><span class="etiq ${x.action === 'bloque' ? 'ko' : 'or'}">${x.action === 'bloque' ? 'Bloqué' : 'Alerte'}</span><span class="etiq">${esc(RAISON[x.raison] || x.raison)}</span>${x.statut === 'traite' ? '<span class="etiq ok">Traitée</span>' : ''}</div>
+        <div class="meta">De <b style="color:var(--ink)">${nom(x.de_id)}</b>${pers[x.de_id]?.statut === 'suspendu' ? ' <span class="etiq ko">suspendu</span>' : ''} à <b style="color:var(--ink)">${nom(x.a_id)}</b> · ${date(x.cree_le)}</div>
+        <div class="texte">« ${esc(x.texte)} »</div>
+        <div class="actions">
+          ${x.statut === 'ouvert' ? `<button class="btn ok" data-a="al-traiter" data-id="${x.id}" data-v="traite">✓ Traité</button>` : `<button class="btn" data-a="al-traiter" data-id="${x.id}" data-v="ouvert">Rouvrir</button>`}
+          ${x.de_id && x.de_id !== MOI ? `<button class="btn ${pers[x.de_id]?.statut === 'suspendu' ? 'ok' : 'ko'}" data-a="suspendre" data-id="${x.de_id}" data-v="${pers[x.de_id]?.statut !== 'suspendu'}">${pers[x.de_id]?.statut === 'suspendu' ? 'Réactiver l\'expéditeur' : 'Suspendre l\'expéditeur'}</button>` : ''}
+          ${x.de_id && x.a_id ? `<button class="btn ko" data-a="eff-conv" data-id="${x.de_id}|${x.a_id}">Effacer la conversation</button>` : ''}
+        </div></div>`).join('') : `<div class="vide">${filtreAl === 'ouvert' ? '🎉 Aucune alerte à traiter.' : 'Rien ici.'}</div>`}
+    <h2>Conversations (30 derniers jours)</h2>
+    <p class="aide">Qui écrit à qui, et combien de messages. Seules les conversations <b>prof ↔ élève</b> peuvent être lues.</p>
+    ${(CV || []).length ? CV.map(c => { const k = c.a + '|' + c.b; return `<div class="carte">
+        <div><b>${esc(c.nom_a)}</b> ↔ <b>${esc(c.nom_b)}</b> ${c.prof_eleve ? '<span class="etiq or">Prof ↔ élève</span>' : ''}</div>
+        <div class="meta">${c.nb} message${c.nb > 1 ? 's' : ''} · dernier : ${date(c.dernier)}</div>
+        ${convOuverte === k ? `<div class="carte" style="margin:8px 0 0">${lu}</div>` : ''}
+        <div class="actions">${c.prof_eleve ? `<button class="btn" data-a="lire-conv" data-id="${k}">${convOuverte === k ? 'Fermer' : 'Lire la conversation'}</button>` : ''}
+          <button class="btn ko" data-a="eff-conv" data-id="${k}">Effacer la conversation</button></div></div>`; }).join('') : '<div class="vide">Aucune conversation pour l\'instant.</div>'}
+    <h2>Mots surveillés (${(MOTS || []).length})</h2>
+    <p class="aide"><b>Bloquer</b> : le message ne part pas. <b>Alerter</b> : il part, et tu reçois une copie. Les numéros, les liens et les autres applis sont toujours bloqués.</p>
+    <div class="outils"><input id="motTxt" maxlength="40" placeholder="Nouveau mot ou expression" aria-label="Nouveau mot">
+      <select id="motAct" aria-label="Action"><option value="alerter">Alerter</option><option value="bloquer">Bloquer</option></select>
+      <button class="btn" data-a="mot-ajout">Ajouter</button></div>
+    <div>${(MOTS || []).map(m => `<span class="etiq ${m.action === 'bloquer' ? 'ko' : 'or'}" style="margin:3px">${esc(m.mot)} <button class="btn" style="min-height:0;padding:0 6px;border:0;background:none" data-a="mot-suppr" data-id="${esc(m.mot)}" aria-label="Retirer ${esc(m.mot)}">×</button></span>`).join('')}</div>`;
+  const f = $('#fAl'); f.value = filtreAl; f.onchange = () => { filtreAl = f.value; aller('messages'); };
+}
+
 /* ================= ACTIONS (boutons) ================= */
 C.addEventListener('click', async e => {
   const b = e.target.closest('[data-a]'); if (!b) return;
@@ -357,12 +412,18 @@ C.addEventListener('click', async e => {
     }
   }
   if (a === 'traiter') ok = await rpc('admin_traiter', { s_id: Number(id), decision: v }, b);
-  if (ok){ toast('C\'est fait ✓'); const y = scrollY; await ({tableau, signal, argent, membres, pubs})[onglet](); scrollTo(0, y); }
+  if (a === 'al-traiter') ok = await rpc('admin_traiter_alerte', { p_id: Number(id), p_statut: v }, b);
+  if (a === 'eff-conv'){ if (!confirm('Effacer toute cette conversation pour les deux personnes ? C\'est définitif.')) return; const [x, y] = id.split('|'); ok = await rpc('admin_effacer_conversation', { p_a: x, p_b: y }, b); }
+  if (a === 'lire-conv'){ convOuverte = convOuverte === id ? null : id; const y = scrollY; await messages(); scrollTo(0, y); return; }
+  if (a === 'mot-suppr') ok = await rpc('admin_mot', { p_mot: id, p_action: 'alerter', p_categorie: '', p_supprimer: true }, b);
+  if (a === 'mot-ajout'){ const m = $('#motTxt').value.trim(); if (m.length < 2) return toast('Écris un mot d\'au moins 2 lettres.'); ok = await rpc('admin_mot', { p_mot: m, p_action: $('#motAct').value, p_categorie: 'autre', p_supprimer: false }, b); }
+  if (ok){ toast('C\'est fait ✓'); const y = scrollY; await ({tableau, signal, argent, membres, pubs, messages})[onglet](); scrollTo(0, y); }
 });
 
 aller('tableau');
 compterSignalements();
 compterArgent();
+compterAlertes();
 })();
 </script>
 </body>

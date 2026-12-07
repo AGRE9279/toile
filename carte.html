@@ -119,6 +119,7 @@ h4{margin:16px 0 8px;font-size:14px;color:var(--mute);font-weight:600}
 .mp-b.moi{align-self:flex-end;background:var(--vio);color:#fff;border-radius:14px 14px 4px 14px}
 .mp-b span{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
 .mp-b small{display:block;font-size:11px;opacity:.75;margin-top:2px}
+.mp-info{font-size:12px;color:var(--mute);background:var(--pan2);border-radius:10px;padding:6px 10px;margin:4px 0 8px}
 .mp-sig{background:none;border:0;color:inherit;text-decoration:underline;font:inherit;padding:0;cursor:pointer}
 .df-serie{display:flex;gap:12px;align-items:center;background:var(--pan2);border-radius:14px;padding:12px 14px;margin:8px 0}
 .df-serie b{font-size:28px;color:var(--or);white-space:nowrap}
@@ -1624,7 +1625,8 @@ function ouvrirConv(id){
   const brouillon = $('#mpFil')?.dataset.avec === id ? ($('form[data-msg] textarea')?.value || '') : '';
   menuActif = 'messages'; convAvec = id;
   const fil = MSGS.filter(m => (m.de_id === id && m.a_id === MOI) || (m.de_id === MOI && m.a_id === id));
-  panneau(esc(p.nom), `<div class="mp-fil" id="mpFil" data-avec="${id}">${fil.map(bulleMsg).join('') || '<p class="p-meta">Écris le premier message.</p>'}</div>
+  const pe = (p.role === 'prof' && P[MOI].role === 'eleve') || (p.role === 'eleve' && P[MOI].role === 'prof');
+  panneau(esc(p.nom), `<p class="mp-info">🛡 Messages protégés par un filtre automatique : les numéros, les liens et les mots dangereux sont bloqués, et l'admin est prévenu en cas de danger.${pe ? ' Les conversations entre profs et élèves sont visibles par l\'admin.' : ''}</p><div class="mp-fil" id="mpFil" data-avec="${id}">${fil.map(bulleMsg).join('') || '<p class="p-meta">Écris le premier message.</p>'}</div>
     ${peutEcrire(id) ? `<form data-msg="${id}"><textarea name="t" class="qz-in" maxlength="1000" rows="2" placeholder="Écris ton message…" required></textarea><button class="gros" type="submit">Envoyer</button></form>`
       : '<p class="p-meta">Vous devez vous suivre tous les deux pour vous écrire.</p>'}
     <div class="liens-mod"><button data-act="messages-liste">← Mes messages</button><button data-act="bloquer" data-id="${id}">Bloquer</button></div>`);
@@ -1645,6 +1647,9 @@ async function envoyerMsg(f){
   if (error){ const m = error.message || '';
     return toast(m.includes('PAS_MUTUEL') ? 'Vous devez vous suivre tous les deux pour vous écrire.' : m.includes('BLOQUE') ? 'Impossible : l\'un de vous a bloqué l\'autre.'
       : m.includes('TROP_DE_MESSAGES') ? 'Trop de messages d\'un coup : attends un peu.' : phrase(error)); }
+  if (data?.bloque) return toast(['numero', 'lien', 'autre_appli'].includes(data.raison)
+    ? 'Pour ta sécurité, les numéros de téléphone, les liens et les autres applis ne sont pas autorisés dans les messages.'
+    : 'Ce message contient des mots interdits : il n\'a pas été envoyé.');
   if (data && !MSGS.some(m => m.id === data.id)) MSGS.push(data);
   ta.value = '';
   ouvrirConv(id); $('form[data-msg] textarea')?.focus();
