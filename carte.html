@@ -514,13 +514,18 @@ function majFilsSuivi(){
   });
 }
 
-/* Classement du mois (30 derniers jours) : la couronne récompense L'ÉTUDE.
+/* Classement du mois (depuis le 1er du mois, heure d'Abidjan = UTC) : la couronne récompense L'ÉTUDE.
+   Le 1er de chaque mois, le serveur offre 30 jours de Premium aux 3 premiers élèves (table prix_mois). */
+const debutMois = () => { const d = new Date(); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); };
+const MOIS_FR = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+let PRIX = [];                // gagnants du mois dernier
+/*
    Défi du jour, Mes erreurs, quiz, meilleures réponses, aide aux autres (5 réponses par jour au plus) ;
    les j'aime comptent peu (1 point pour 5 j'aime reçus). Les pourboires ne donnent pas de points. */
 let top3 = [];
 const SEUIL_COURONNE = 10;   // points minimum pour gagner la couronne ♛ (à changer ici si besoin)
 function classement(){
-  const sc = {}, depuis = Date.now() - 30*864e5;
+  const sc = {}, depuis = debutMois();
   const jaimes = {}, aides = {};
   POSTS.forEach(p => {
     if (p.t > depuis) jaimes[p.auteur] = (jaimes[p.auteur]||0) + p.likes;
@@ -533,7 +538,7 @@ function classement(){
   DPTS.forEach(r => { sc[r.profil_id] = (sc[r.profil_id]||0) + r.points; });   // défi du jour (30 derniers jours)
   RPTS.forEach(r => { sc[r.profil_id] = (sc[r.profil_id]||0) + r.points; });   // Mes erreurs : révisions réussies
   PERS.forEach(p => p.score = Math.round(sc[p.id]||0));
-  top3 = PERS.filter(p => p.score >= SEUIL_COURONNE && !bloques.has(p.id)).sort((a,b) => b.score - a.score).slice(0,3).map(p => p.id);
+  top3 = PERS.filter(p => p.role === 'eleve' && p.score >= SEUIL_COURONNE && !bloques.has(p.id)).sort((a,b) => b.score - a.score).slice(0,3).map(p => p.id);
 }
 
 /* =========================================================
@@ -892,7 +897,7 @@ function rendreFil(){
   derniers.clear();
   $('#top').innerHTML = top3.map((id, i) => { const p = P[id];
     return `<button data-act="personne" data-id="${id}"><b><span style="color:var(--or)">♛</span> ${esc(p.nom)}</b>${esc(p.fil)}<br><em>${i+1}<sup>${i ? 'e' : 'er'}</sup> · ${p.score} pts</em></button>`; }).join('')
-    || `<p class="p-meta" style="margin:0">La couronne ♛ récompense l'étude : défi du jour, « Mes erreurs », quiz, meilleures réponses et aide aux autres. Il faut au moins ${SEUIL_COURONNE} points ce mois-ci.</p>`;
+    || `<p class="p-meta" style="margin:0">La couronne ♛ récompense l'étude : défi du jour, « Mes erreurs », quiz, meilleures réponses et aide aux autres. Il faut au moins ${SEUIL_COURONNE} points ce mois-ci. 🏆 Le 1<sup>er</sup> du mois, les 3 couronnés gagnent 30 jours de Premium.</p>`;
 }
 function toutRafraichir(){ classement(); if (!document.activeElement?.closest('form[data-rep]')) rendreFil(); rafraichirFiche(); }
 
@@ -1430,11 +1435,11 @@ const bientot = (titre, texte, etape) => panneau(titre, `<p>${texte}</p><p class
    Les bonnes réponses restent dans la base : elles n'arrivent qu'après avoir répondu.
    ========================================================= */
 IC.quiz = '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.4"/><circle cx="12" cy="17" r=".6"/>';
-let QRES = [];                // résultats de quiz des 30 derniers jours (pour le classement)
+let QRES = [];                // résultats de quiz depuis le 1er du mois (pour le classement)
 const mesQuiz = {};           // quiz_id -> { score, total } : mes quiz déjà faits
 let quizFiltre = '', quizEnCours = null;
 async function chargerQRES(){
-  const depuis = new Date(Date.now() - 30*864e5).toISOString();
+  const depuis = new Date(debutMois()).toISOString();
   const { data } = await sb.from('quiz_resultats').select('profil_id, quiz_id, score, total, cree_le').gte('cree_le', depuis).limit(5000);
   if (data){ QRES = data; data.forEach(r => { if (r.profil_id === MOI) mesQuiz[r.quiz_id] = r; }); }
 }
@@ -1541,14 +1546,29 @@ document.addEventListener('submit', e => {
    Les questions et les bonnes réponses restent dans la base (fonctions defi_du_jour / repondre_defi).
    ========================================================= */
 IC.defijour = '<path d="M12 3c1 3 4 4.5 4 8.5a4 4 0 0 1-8 0c0-1.6.7-2.7 1.5-3.5.2 1.5 1 2.3 1.8 2.5C11 8 10.5 5.5 12 3Z"/><path d="M8 18.5c1 1.6 2.4 2.5 4 2.5s3-.9 4-2.5"/>';
-let DPTS = [];                // défis faits ces 30 derniers jours (pour le classement)
+let DPTS = [];                // défis faits depuis le 1er du mois (pour le classement)
 let defiCourant = null;
 const jourCI = () => new Date().toISOString().slice(0, 10);   // la Côte d'Ivoire est à l'heure UTC
 async function chargerDefis(){
-  const depuis = new Date(Date.now() - 30*864e5).toISOString().slice(0, 10);
+  const depuis = new Date(debutMois()).toISOString().slice(0, 10);
   const { data } = await sb.from('defis_jour').select('profil_id, jour, points, fait_le').gte('jour', depuis).not('fait_le', 'is', null).limit(10000);
   if (data) DPTS = data;
 }
+/* Prix du mois : les gagnants du mois dernier, et un bravo pour moi si j'en fais partie */
+async function chargerPrix(){
+  const d = new Date(), m = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1)).toISOString().slice(0, 10);
+  const { data } = await sb.from('prix_mois').select('mois, rang, profil_id, points').eq('mois', m).order('rang');
+  if (!data) return;
+  PRIX = data;
+  const moi = PRIX.find(r => r.profil_id === MOI); if (!moi) return;
+  let vu = ''; try { vu = localStorage.getItem('toile-prix-vu') || ''; } catch(e){}
+  if (vu === moi.mois) return;
+  try { localStorage.setItem('toile-prix-vu', moi.mois); } catch(e){}
+  setTimeout(() => panneau('🏆 Bravo !', `<p style="font-size:15px">Tu es <b>${moi.rang}${moi.rang === 1 ? '<sup>er</sup>' : '<sup>e</sup>'}</b> du classement de <b>${MOIS_FR[Number(moi.mois.slice(5, 7)) - 1]}</b> avec ${moi.points} points.</p>
+    <p>Pour te récompenser, Toile t'offre <b style="color:var(--or)">30 jours de Toile Premium</b> : badge doré, bulle plus grande, pas de publicité. Continue comme ça !</p>
+    <button class="gros" data-act="fermer">Merci !</button>`), 1500);
+}
+chargerPrix().catch(() => {});
 chargerDefis().then(() => {
   toutRafraichir();
   let deja = ''; try { deja = localStorage.getItem('toile-rappel-defi') || ''; } catch(e){}
@@ -1689,7 +1709,7 @@ sb.channel('toile-messages')
 IC.erreurs = '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/><path d="M12 8v4l2.5 2.5"/>';
 let RPTS = [], nbErreurs = 0, revue = null;
 async function chargerRevisions(){
-  const depuis = new Date(Date.now() - 30*864e5).toISOString();
+  const depuis = new Date(debutMois()).toISOString();
   const { data } = await sb.from('revisions').select('profil_id, points, cree_le').gte('cree_le', depuis).gt('points', 0).limit(10000);
   if (data) RPTS = data;
 }
@@ -1748,7 +1768,8 @@ async function repondreErreur(j){
 function panneauClassement(portee){
   const moi = P[MOI];
   const liste = PERS.filter(p => !bloques.has(p.id) && (portee === 'tous' || (moi.etab && p.etab === moi.etab))).sort((a,b) => b.score - a.score).slice(0, 50);
-  panneau('Classement du mois', `<p class="p-meta">La couronne ♛ récompense <b>l'étude</b>. Points du mois : 🔥 défi du jour (+2, +1 par bonne réponse, +3 si tout est juste, +5 tous les 7 jours) · 🔁 Mes erreurs (+1 par erreur réussie, +3 si maîtrisée) · 📝 quiz (+1 par bonne réponse) · ✓ meilleure réponse (+5) · 🤝 réponse à un autre élève (+1, 5 par jour au plus) · ❤ 5 j'aime reçus (+1). Couronne pour les 3 premiers ayant au moins ${SEUIL_COURONNE} points.</p>
+  panneau('Classement du mois', `<p class="p-meta">La couronne ♛ récompense <b>l'étude</b>. Points du mois : 🔥 défi du jour (+2, +1 par bonne réponse, +3 si tout est juste, +5 tous les 7 jours) · 🔁 Mes erreurs (+1 par erreur réussie, +3 si maîtrisée) · 📝 quiz (+1 par bonne réponse) · ✓ meilleure réponse (+5) · 🤝 réponse à un autre élève (+1, 5 par jour au plus) · ❤ 5 j'aime reçus (+1). Couronne pour les 3 premiers élèves ayant au moins ${SEUIL_COURONNE} points. Les points repartent de zéro le 1<sup>er</sup> de chaque mois.</p>
+    <p class="p-meta">🏆 <b>Prix du mois</b> : le 1<sup>er</sup> de chaque mois, les 3 couronnés gagnent <b>30 jours de Toile Premium</b>.${PRIX.length ? ` Gagnants de ${MOIS_FR[Number(PRIX[0].mois.slice(5, 7)) - 1]} : ${PRIX.map(r => r.rang + '. ' + esc(P[r.profil_id]?.nom || '…')).join(' · ')}.` : ''}</p>
     <div class="onglets"><button data-cl="tous" aria-pressed="${portee === 'tous'}">Tout Toile</button>${moi.etab ? `<button data-cl="etab" aria-pressed="${portee !== 'tous'}">Mon établissement</button>` : ''}</div>
     <div class="liste">${liste.map((p, i) => ligne(`<b style="width:22px">${i+1}</b>${pastille(p)}<span>${esc(p.nom)}${top3.includes(p.id) ? ' <span style="color:var(--or)">♛</span>' : ''}<small>${esc(p.fil)}</small></span>`,
       `${p.score} pts`, `data-act="personne" data-id="${p.id}"`)).join('')}</div>`);
@@ -1763,7 +1784,7 @@ const GUIDE = [
     <li><b style="color:var(--vio2)">Grosses bulles violettes</b> : les élèves (avec leur photo). Ta bulle a un <b style="color:var(--rose)">contour rose en pointillés</b>.</li>
     <li><b style="color:var(--rose)">Petits points lumineux</b> : les publications. Un point qui « pulse » vient d'arriver.</li>
     <li><b style="color:var(--vert)">Cercles verts</b> : les sujets (#bac, #menuiserie…). Plus un sujet a de publications, plus il est gros.</li>
-    <li><b style="color:var(--or)">Halo doré</b> : une publication qui a reçu du soutien. <b style="color:var(--or)">Couronne</b> : les 3 élèves qui ont le plus étudié ce mois-ci (défi du jour, Mes erreurs, quiz, meilleures réponses).</li>
+    <li><b style="color:var(--or)">Halo doré</b> : une publication qui a reçu du soutien. <b style="color:var(--or)">Couronne</b> : les 3 élèves qui ont le plus étudié ce mois-ci (défi du jour, Mes erreurs, quiz, meilleures réponses). Le 1<sup>er</sup> du mois, ils gagnent 30 jours de Premium.</li>
     <li>Les <b>fils</b> relient chaque publication à son auteur et à ses sujets : tu vois qui parle de quoi.</li></ul>`],
   ['👆', 'Se déplacer', `<ul>
     <li><b>Glisse</b> un doigt pour te déplacer, <b>pince</b> avec deux doigts (ou la molette) pour zoomer.</li>
