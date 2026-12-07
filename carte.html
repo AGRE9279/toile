@@ -119,6 +119,11 @@ h4{margin:16px 0 8px;font-size:14px;color:var(--mute);font-weight:600}
 .mp-b.moi{align-self:flex-end;background:var(--vio);color:#fff;border-radius:14px 14px 4px 14px}
 .mp-b span{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
 .mp-b small{display:block;font-size:11px;opacity:.75;margin-top:2px}
+.cr-page{position:relative;overflow:hidden;background:#f6f3ff;color:#1a1530;border-radius:14px;padding:14px 14px 4px;font-size:16px;line-height:1.6;-webkit-user-select:none;user-select:none}
+.cr-page h4{margin:0 0 8px;font-size:18px}.cr-page p{margin:0 0 10px}
+.cr-wm{position:absolute;inset:-40%;display:flex;flex-wrap:wrap;gap:26px 30px;align-content:center;transform:rotate(-28deg);pointer-events:none;color:#6d28d9;opacity:.1;font-weight:800;font-size:13px;white-space:nowrap}
+.cr-avis{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--pan2);border-radius:12px;padding:8px 12px;margin:10px 0}
+.cr-avis button{background:none;border:0;font-size:26px;color:var(--mute);min-width:40px;min-height:40px;cursor:pointer}.cr-avis button[aria-pressed=true]{color:var(--or)}
 .mp-info{font-size:12px;color:var(--mute);background:var(--pan2);border-radius:10px;padding:6px 10px;margin:4px 0 8px}
 .mp-sig{background:none;border:0;color:inherit;text-decoration:underline;font:inherit;padding:0;cursor:pointer}
 .qz-c[data-act]{width:100%;border:0;color:inherit;font:inherit;text-align:left}
@@ -358,7 +363,9 @@ function phrase(err){
     COMPTE_SUSPENDU: 'Ton compte est suspendu.', NUMERO_NON_VERIFIE: "Vérifie d'abord ton numéro (menu ☰ → Mon compte).",
     PARENT_NON_VALIDE: "Ton parent doit d'abord donner son accord (menu ☰ → Mon compte).",
     MINIMUM: 'Le retrait minimum est de 1 000 FCFA.', SOLDE: "Tu n'as pas assez d'argent disponible.",
-    RETRAIT_EN_COURS: 'Tu as déjà un retrait en attente.' };
+    RETRAIT_EN_COURS: 'Tu as déjà un retrait en attente.',
+    COURS_INDISPONIBLE: "Ce cours n'est plus en vente.", TON_COURS: "C'est ton propre cours.", DEJA_ACHETE: 'Tu as déjà acheté ce cours.',
+    ACHAT_EN_COURS: 'Ton paiement pour ce cours est déjà en vérification.' };
   for (const k in ERR_PAIE) if (m.includes(k)) return ERR_PAIE[k];
   if (m.includes('TROP_PAR_JOUR')) return "Tu as beaucoup publié aujourd'hui. Reviens demain.";
   if (/fetch|network|Failed/i.test(m)) return 'Pas de connexion Internet. Réessaie.';
@@ -1237,8 +1244,8 @@ async function envoyerRetrait(){
 /* ---------- Mon portefeuille (vraies données) ---------- */
 const ST_PAIE = { en_attente: ['En vérification', 'st-att'], reussi: ['Validé ✓', 'st-ok'], echoue: ['Refusé', 'st-ko'], annule: ['Annulé', 'st-ko'] };
 const ST_RET = { demande: ['En attente', 'st-att'], valide: ['En cours', 'st-att'], envoye: ['Envoyé ✓', 'st-ok'], echoue: ['Échoué', 'st-ko'], refuse: ['Refusé', 'st-ko'] };
-const TYPE_PAIE = { premium: 'Premium', boost: 'Boost', pourboire: 'Soutien donné' };
-const SRC_GAIN = { pourboire: 'Soutien reçu', cagnotte: 'Cagnotte', fiche: 'Fiche vendue', defi: 'Défi', parrainage: 'Parrainage' };
+const TYPE_PAIE = { premium: 'Premium', boost: 'Boost', pourboire: 'Soutien donné', cours: 'Cours acheté' };
+const SRC_GAIN = { pourboire: 'Soutien reçu', cagnotte: 'Cagnotte', fiche: 'Fiche vendue', cours: 'Cours vendu', defi: 'Défi', parrainage: 'Parrainage' };
 const jourCourt = d => new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 async function panneauPortefeuille(){
   panneau('Mon portefeuille', '<p class="p-meta">Chargement…</p>');
@@ -1389,7 +1396,7 @@ const MENU = [
   ['Explorer', [['carte','La carte'], ['fil','Fil récent'], ['reseau','Mon réseau'], ['profil','Mon profil'], ['classement','Classement']]],
   ['Étudier', [['defijour','Défi du jour'], ['erreurs','Mes erreurs'], ['quiz','Quiz et révisions']]],
   ['Ensemble', [['messages','Messages'], ['groupes','Groupes'], ['annonces','Petites annonces'], ['defis','Défis']]],
-  ['Gagner', [['paiements','Payer et être payé'], ['portefeuille','Mon portefeuille'], ['fiches','Fiches et tutos'], ['prof','Espace prof'], ['parrainage','Parrainage']]],
+  ['Gagner', [['paiements','Payer et être payé'], ['portefeuille','Mon portefeuille'], ['fiches','Cours des profs'], ['prof','Espace prof'], ['parrainage','Parrainage']]],
   ['', [['premium','Toile Premium']]],
   ['Réglages', [['compte','Mon compte'], ['theme','Thème'], ['aide','Comment ça marche ?'], ['sortir','Se déconnecter']]]
 ];
@@ -1540,6 +1547,175 @@ document.addEventListener('submit', e => {
   if (f.matches('form[data-quiz]')){ e.preventDefault(); validerQuiz(f); }
   else if (f.matches('form[data-creer-quiz]')){ e.preventDefault(); publierQuiz(f); }
 });
+
+/* =========================================================
+   COURS DES PROFS : le prof écrit un cours, l'admin le vérifie,
+   l'élève lit la leçon 1 gratuite puis l'achète. Le prof touche 70 %.
+   ========================================================= */
+const COLS_COURS = 'id, auteur_id, titre, matiere, niveau, description, prix, statut, motif, nb_lecons, nb_ventes, note_total, nb_avis';
+const ETAT_COURS = { en_attente: ['En vérification', 'var(--or)'], publie: ['En vente', 'var(--vert)'], refuse: ['Refusé', 'var(--rose)'], masque: ['Masqué', 'var(--mute)'] };
+const etoilesCours = c => c.nb_avis ? `<span style="color:var(--or)">★ ${(c.note_total / c.nb_avis).toFixed(1).replace('.', ',')}</span> (${c.nb_avis} avis)` : 'Nouveau';
+const nivCours = n => esc(NIVEAUX[n] || n || '');
+const partProf = p => Math.floor(p * .7);
+let coursFiltre = '', coursOuvert = null;
+const ERR_COURS = { RESERVE_PROF: 'Seuls les profs vérifiés peuvent écrire un cours.', NB_LECONS: 'Un cours a de 2 à 30 leçons.',
+  PRIX: 'Le prix doit être entre 200 et 5 000 FCFA (par 50).', TROP_EN_ATTENTE: 'Tu as déjà 3 cours en vérification. Attends la réponse de l\'admin.',
+  PAS_TON_COURS: 'Ce cours n\'est pas à toi.', PAS_ACHETE: 'Achète d\'abord le cours pour le noter.' };
+const phraseCours = err => { const m = String(err?.message || ''); for (const k in ERR_COURS) if (m.includes(k)) return ERR_COURS[k]; return phrase(err); };
+
+async function panneauCours(){
+  menuActif = 'fiches';
+  panneau('Cours des profs', '<p class="p-meta">Chargement…</p>');
+  const [{ data: cs, error }, { data: ach }] = await Promise.all([
+    sb.from('cours').select(COLS_COURS).order('nb_ventes', { ascending: false }).limit(300),
+    sb.from('cours_achats').select('cours_id').eq('profil_id', MOI)]);
+  if (menuActif !== 'fiches') return;
+  if (error) return panneau('Cours des profs', `<p class="p-meta">${esc(phrase(error))}</p>`);
+  const mes = new Set((ach || []).map(a => a.cours_id));
+  const achetes = (cs || []).filter(c => mes.has(c.id));
+  const vente = (cs || []).filter(c => c.statut === 'publie');
+  const matieres = [...new Set(vente.map(c => c.matiere))].sort((a, b) => a.localeCompare(b, 'fr'));
+  if (coursFiltre && !matieres.includes(coursFiltre)) coursFiltre = '';
+  const vus = vente.filter(c => !coursFiltre || c.matiere === coursFiltre);
+  const item = c => ligne(`<span><b>${esc(c.titre)}</b><small>${esc(c.matiere)} · ${nivCours(c.niveau)} · ${c.nb_lecons} leçons${P[c.auteur_id] ? ' · ' + esc(P[c.auteur_id].nom) : ''}</small><small>${etoilesCours(c)}</small></span>`,
+    mes.has(c.id) ? '<span style="color:var(--vert)">✓ Acheté</span>' : c.auteur_id === MOI ? 'Mon cours' : `<b style="color:var(--vert)">${fcfa(c.prix)}</b>`, `data-crs="ouvrir" data-id="${c.id}"`);
+  panneau('Cours des profs', `<p class="p-meta">Des cours écrits par des <b>profs vérifiés</b> et relus par Toile. La <b>leçon 1 est gratuite</b>. Tu paies une seule fois et le cours reste dans ton compte.</p>
+    ${achetes.length ? `<h4 style="margin:12px 0 4px">Mes cours</h4><div class="liste">${achetes.map(item).join('')}</div>` : ''}
+    <h4 style="margin:12px 0 4px">En vente</h4>
+    ${matieres.length > 1 ? `<div class="onglets" style="flex-wrap:wrap">${['', ...matieres].map(m => `<button class="chip" data-crs="filtre" data-id="${esc(m)}" aria-pressed="${m === coursFiltre}">${m ? esc(m) : 'Toutes'}</button>`).join('')}</div>` : ''}
+    <div class="liste">${vus.map(item).join('') || '<p class="p-meta">Pas encore de cours en vente. Les profs vérifiés vont bientôt en publier.</p>'}</div>
+    ${P[MOI].role === 'prof' || P[MOI].role === 'admin' ? '<div class="liens-mod"><button data-menu="prof">Espace prof : écrire un cours →</button></div>' : ''}`);
+}
+
+async function ouvrirCours(id){
+  panneau('Cours', '<p class="p-meta">Chargement…</p>');
+  const [{ data: c }, { data: ls }, { data: ach }, { data: av }, { data: pa }] = await Promise.all([
+    sb.from('cours').select(COLS_COURS).eq('id', id).maybeSingle(),
+    sb.from('cours_lecons').select('id, ordre, titre, contenu').eq('cours_id', id).order('ordre'),
+    sb.from('cours_achats').select('cours_id').eq('cours_id', id).eq('profil_id', MOI).maybeSingle(),
+    sb.from('cours_avis').select('note').eq('cours_id', id).eq('profil_id', MOI).maybeSingle(),
+    sb.from('paiements').select('id').eq('profil_id', MOI).eq('type', 'cours').eq('objet_id', id).eq('statut', 'en_attente').limit(1)]);
+  if (!c) return panneau('Cours', '<p class="p-meta">Ce cours n\'est plus disponible.</p><div class="liens-mod"><button data-crs="liste">← Tous les cours</button></div>');
+  const moi = P[MOI], auteur = c.auteur_id === MOI, achete = !!ach, attente = (pa || []).length > 0;
+  coursOuvert = { c, ls: ls || [] };
+  const parOrdre = Object.fromEntries((ls || []).map(l => [l.ordre, l]));
+  const lecons = Array.from({ length: c.nb_lecons }, (_, i) => i + 1).map(o => { const l = parOrdre[o];
+    return l ? `<button class="ligne-l" data-crs="lecon" data-id="${o}"><span>📖 <b>Leçon ${o}</b> · ${esc(l.titre)}${o === 1 && !achete && !auteur ? ' <small style="display:inline;color:var(--vert)">(gratuite)</small>' : ''}</span><span class="d">Lire</span></button>`
+      : `<div class="ligne-l" style="opacity:.6"><span>🔒 <b>Leçon ${o}</b></span><span class="d">après achat</span></div>`; }).join('');
+  const etat = ETAT_COURS[c.statut];
+  panneau(esc(c.titre), `<p class="p-meta">${esc(c.matiere)} · ${nivCours(c.niveau)} · ${c.nb_lecons} leçons${P[c.auteur_id] ? ' · par <b>' + esc(P[c.auteur_id].nom) + '</b> 🎓' : ''}<br>${etoilesCours(c)}${c.nb_ventes ? ' · ' + c.nb_ventes + ' élève' + (c.nb_ventes > 1 ? 's' : '') : ''}</p>
+    ${auteur || moi.role === 'admin' ? `<p class="p-meta">État : <b style="color:${etat[1]}">${etat[0]}</b>${c.motif ? ' · Raison : ' + esc(c.motif) : ''}</p>` : ''}
+    ${c.description ? `<p>${esc(c.description)}</p>` : ''}
+    <div class="liste">${lecons}</div>
+    ${achete ? `<div class="cr-avis"><b>Ta note</b><div>${[1,2,3,4,5].map(n => `<button data-crs="noter" data-id="${n}" aria-label="${n} étoile${n > 1 ? 's' : ''}" aria-pressed="${(av?.note || 0) >= n}">★</button>`).join('')}</div></div>`
+      : auteur ? '' : c.statut !== 'publie' ? '' : attente
+      ? '<p class="etat" style="color:var(--or)">⏳ Ton paiement est en vérification. Le cours se débloque juste après.</p>'
+      : `<button class="gros" data-crs="acheter">Acheter le cours · ${fcfa(c.prix)}</button><p class="p-meta" style="text-align:center">Payé une seule fois. Le cours reste dans ton compte.</p>`}
+    <div class="liens-mod"><button data-crs="liste">← Tous les cours</button>${auteur ? '<button data-crs="modifier">Modifier ce cours</button>' : ''}</div>`);
+}
+
+function lireLecon(o){
+  const { c, ls } = coursOuvert || {}; if (!c) return;
+  const l = ls.find(x => x.ordre === o); if (!l) return;
+  const paras = esc(l.contenu).split(/\n\s*\n/).map(p => `<p>${p.replace(/\n/g, '<br>')}</p>`).join('');
+  const marque = Array.from({ length: 40 }, () => `<span>Toile · ${esc(P[MOI].nom)}</span>`).join('');
+  const avant = ls.find(x => x.ordre === o - 1), apres = ls.find(x => x.ordre === o + 1);
+  panneau(esc(c.titre), `<p class="p-meta">Leçon ${o} sur ${c.nb_lecons}</p>
+    <div class="cr-page"><div class="cr-wm" aria-hidden="true">${marque}</div><h4>${esc(l.titre)}</h4>${paras}</div>
+    <div class="liens-mod">${avant ? `<button data-crs="lecon" data-id="${o - 1}">← Leçon ${o - 1}</button>` : ''}${apres ? `<button data-crs="lecon" data-id="${o + 1}">Leçon ${o + 1} →</button>` : `<button data-crs="ouvrir" data-id="${c.id}">Retour au cours</button>`}</div>`);
+}
+
+function acheterCours(){
+  const { c } = coursOuvert || {}; if (!c) return;
+  const prof = P[c.auteur_id]?.nom || 'le prof';
+  ouvrirPaiement({ type: 'cours', objet: c.id, montants: [c.prix], titre: 'Acheter le cours',
+    desc: '« ' + esc(c.titre) + ' » par ' + esc(prof),
+    recap: m => `<div><span>${esc(prof)} reçoit (70 %)</span><b>${fcfa(partProf(m))}</b></div><div><span>Toile garde (30 %)</span><b>${fcfa(m - partProf(m))}</b></div>`,
+    apres: 'Le cours se débloque dès la validation.' });
+}
+
+async function noterCours(n){
+  const { c } = coursOuvert || {}; if (!c) return;
+  const { error } = await sb.rpc('noter_cours', { p_cours: c.id, p_note: n });
+  if (error) return toast(phraseCours(error));
+  toast('Merci pour ta note !'); ouvrirCours(c.id);
+}
+
+/* ---------- Espace prof ---------- */
+async function panneauProf(){
+  menuActif = 'prof';
+  const moi = P[MOI];
+  if (moi.role !== 'prof' && moi.role !== 'admin')
+    return panneau('Espace prof', `<p>Les <b>profs vérifiés</b> écrivent des cours et des quiz sur Toile. Ils touchent <b>70 %</b> de chaque cours vendu.</p>
+      <p class="p-meta">Tu es prof ? Envoie un message à l'administrateur de Toile avec ta carte professionnelle ou le nom de ton établissement. Il te donnera le badge 🎓 Prof vérifié.</p>`);
+  panneau('Espace prof', '<p class="p-meta">Chargement…</p>');
+  const { data: cs, error } = await sb.from('cours').select(COLS_COURS).eq('auteur_id', MOI).order('cree_le', { ascending: false });
+  if (menuActif !== 'prof') return;
+  if (error) return panneau('Espace prof', `<p class="p-meta">${esc(phrase(error))}</p>`);
+  const total = (cs || []).reduce((s, c) => s + c.nb_ventes * partProf(c.prix), 0);
+  panneau('Espace prof', `<p class="p-meta">Écris un cours en plusieurs leçons et choisis ton prix. L'admin le relit avant la mise en vente. Tu touches <b>70 %</b> de chaque vente, dans <b>Mon portefeuille</b> (bloqué 7 jours, puis retirable).</p>
+    <div class="solde"><div><b style="color:var(--vert)">${(cs || []).reduce((s, c) => s + c.nb_ventes, 0)}</b><span>ventes</span></div><div><b>${fcfa(total)}</b><span>gagnés en tout</span></div></div>
+    <button class="gros" data-crs="creer" style="margin:8px 0">+ Écrire un cours</button>
+    <h4 style="margin:12px 0 4px">Mes cours</h4>
+    <div class="liste">${(cs || []).map(c => { const e = ETAT_COURS[c.statut];
+      return ligne(`<span><b>${esc(c.titre)}</b><small>${fcfa(c.prix)} · ${c.nb_lecons} leçons · ${c.nb_ventes} vente${c.nb_ventes > 1 ? 's' : ''} · ${etoilesCours(c)}</small>${c.motif ? `<small style="color:var(--rose)">Raison : ${esc(c.motif)}</small>` : ''}</span>`,
+        `<span style="color:${e[1]}">${e[0]}</span>`, `data-crs="ouvrir" data-id="${c.id}"`); }).join('') || '<p class="p-meta">Tu n\'as pas encore écrit de cours.</p>'}</div>
+    <div class="liens-mod"><button data-act="quiz-creer">Créer plutôt un quiz gratuit →</button></div>`);
+}
+
+const blocLecon = (n, l = {}) => `<fieldset class="qz-q qz-edit cr-lec" data-n="${n}"><legend><b>Leçon ${n}</b>${n === 1 ? ' · gratuite, elle donne envie d\'acheter' : ''}</legend>
+  <input name="lt" class="qz-in" maxlength="120" minlength="2" placeholder="Titre de la leçon" required value="${esc(l.titre || '')}">
+  <textarea name="lc" class="qz-in" maxlength="10000" minlength="20" rows="8" placeholder="Le contenu de la leçon. Laisse une ligne vide entre deux paragraphes. Ajoute des exemples et des exercices." required>${esc(l.contenu || '')}</textarea></fieldset>`;
+function panneauCreerCours(c = null, ls = []){
+  const lecons = ls.length ? ls : [{}, {}];
+  const prix = c?.prix || 1000;
+  panneau(c ? 'Modifier mon cours' : 'Écrire un cours', `<p class="p-meta">De 2 à 30 leçons. Après l'envoi, l'admin relit le cours avant la mise en vente.${c ? ' <b>Attention</b> : un cours modifié repart en vérification.' : ''}</p>
+    <form data-creer-cours="${c ? c.id : ''}">
+      <input name="titre" class="qz-in" maxlength="100" minlength="5" placeholder="Titre (ex. Maths 3e : les équations)" required value="${esc(c?.titre || '')}">
+      <input name="matiere" class="qz-in" maxlength="40" minlength="2" placeholder="Matière (ex. Maths)" list="cr-matieres" required value="${esc(c?.matiere || '')}">
+      <datalist id="cr-matieres">${['Maths','Français','Anglais','Physique-Chimie','SVT','Histoire-Géographie','Philosophie','Électricité','Électronique','Mécanique','Menuiserie','Maçonnerie','Comptabilité','Informatique'].map(m => `<option value="${m}">`).join('')}</datalist>
+      <select name="niveau" class="qz-in">${Object.entries(NIVEAUX).map(([k, v]) => `<option value="${k}" ${k === (c?.niveau || P[MOI].niveau) ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <textarea name="description" class="qz-in" maxlength="500" rows="3" placeholder="En deux phrases : ce que l'élève va apprendre">${esc(c?.description || '')}</textarea>
+      <label style="display:block;margin-top:10px"><b>Prix</b> (200 à 5 000 FCFA)</label>
+      <input name="prix" class="qz-in" type="number" inputmode="numeric" min="200" max="5000" step="50" required value="${prix}">
+      <p class="p-meta" id="cr-part">Tu touches ${fcfa(partProf(prix))} par vente.</p>
+      <div id="cr-lecons">${lecons.map((l, i) => blocLecon(i + 1, l)).join('')}</div>
+      <button type="button" class="gros" data-crs="ajouter-lecon" style="background:var(--pan2);color:var(--vio2);margin:8px 0">+ Ajouter une leçon</button>
+      <button type="submit" class="gros">Envoyer à l'admin</button>
+    </form>
+    <div class="liens-mod"><button data-menu="prof">← Annuler</button></div>`);
+}
+async function envoyerCours(f){
+  const el = f.elements, prix = Number(el.prix.value);
+  const lecons = [...f.querySelectorAll('.cr-lec')].map(fs => ({ titre: fs.querySelector('[name=lt]').value.trim(), contenu: fs.querySelector('[name=lc]').value.trim() }));
+  if (lecons.length < 2) return toast(ERR_COURS.NB_LECONS);
+  if (lecons.some(l => l.titre.length < 2 || l.contenu.length < 20)) return toast('Chaque leçon a besoin d\'un titre et d\'au moins 20 caractères de contenu.');
+  if (!(prix >= 200 && prix <= 5000 && prix % 50 === 0)) return toast(ERR_COURS.PRIX);
+  const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
+  const { error } = await sb.rpc('enregistrer_cours', { p_id: f.dataset.creerCours || null, p_titre: el.titre.value.trim(), p_matiere: el.matiere.value.trim(),
+    p_niveau: el.niveau.value, p_description: el.description.value.trim(), p_prix: prix, p_lecons: lecons });
+  btn.disabled = false;
+  if (error) return toast(phraseCours(error));
+  toast('Cours envoyé ! L\'admin le relit avant la mise en vente.'); panneauProf();
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-crs]'); if (!b) return;
+  const a = b.dataset.crs, id = b.dataset.id;
+  if (a === 'liste') return panneauCours();
+  if (a === 'filtre'){ coursFiltre = id; return panneauCours(); }
+  if (a === 'ouvrir') return ouvrirCours(id);
+  if (a === 'lecon') return lireLecon(Number(id));
+  if (a === 'acheter') return acheterCours();
+  if (a === 'noter') return noterCours(Number(id));
+  if (a === 'creer') return panneauCreerCours();
+  if (a === 'modifier' && coursOuvert) return panneauCreerCours(coursOuvert.c, coursOuvert.ls);
+  if (a === 'ajouter-lecon'){ const z = $('#cr-lecons'), n = z.querySelectorAll('.cr-lec').length + 1;
+    if (n > 30) return toast(ERR_COURS.NB_LECONS);
+    z.insertAdjacentHTML('beforeend', blocLecon(n)); z.lastElementChild.querySelector('input').focus(); }
+});
+document.addEventListener('input', e => { if (e.target.matches('form[data-creer-cours] [name=prix]')){ const p = Number(e.target.value) || 0; const t = $('#cr-part'); if (t) t.textContent = `Tu touches ${fcfa(partProf(p))} par vente.`; } });
+document.addEventListener('submit', e => { if (e.target.matches('form[data-creer-cours]')){ e.preventDefault(); envoyerCours(e.target); } });
 
 /* =========================================================
    DÉFI DU JOUR : 5 questions par jour, une série de jours 🔥
@@ -1824,7 +2000,7 @@ const GUIDE = [
     <li><b>Bloquer</b> : vous ne verrez plus les publications l'un de l'autre.</li>
     <li>Respect de tous : pas de harcèlement, pas de contenu choquant, pas de copie du travail des autres.</li></ul>`],
   ['💰', 'Payer et gagner de l\'argent', `<ul>
-    <li>Pourboires sur tes bonnes publications, part de la cagnotte des créateurs, vente de fiches (tu gardes 70 %), défis, parrainage (100 FCFA).</li>
+    <li>Pourboires sur tes bonnes publications, part de la cagnotte des créateurs, vente de cours pour les profs (70 %), défis, parrainage (100 FCFA).</li>
     <li>Paiements par <b>MTN MoMo ou Wave</b>, vérifiés par l'équipe Toile. Gains bloqués 7 jours, retrait à partir de 1 000 FCFA (menu ☰ → Mon portefeuille).</li>
     <li>Moins de 18 ans : l'argent va sur le numéro de ton parent ou tuteur.</li>
     <li><b>Aucun gain n'est promis</b> : il dépend de l'argent vraiment reçu. Méfie-toi de qui promet plus.</li></ul><button class="gros" data-menu="paiements">Voir la procédure de paiement</button>`]
@@ -1920,8 +2096,8 @@ async function actionMenu(k){
     case 'paiements': panneauPaiements(); break;
     case 'portefeuille': panneauPortefeuille(); break;
     case 'portefeuille-ancien': bientot('Mon portefeuille', 'Tes gains (pourboires, cagnotte, parrainage), bloqués 7 jours, puis retrait vers Orange Money, MTN, Wave ou Moov à partir de 1 000 FCFA.', 7); $('#fiche').insertAdjacentHTML('beforeend', '<button class="gros" data-menu="paiements">Comment se passent les paiements ?</button>'); break;
-    case 'fiches': bientot('Fiches et tutos', 'Acheter et vendre des fiches de révision. L\'auteur touche 70 %.', 8); break;
-    case 'prof': bientot('Espace prof', 'Les profs vérifiés vendent leurs fiches et corrigés et touchent 70 % de chaque vente.', 8); break;
+    case 'fiches': panneauCours(); break;
+    case 'prof': panneauProf(); break;
     case 'premium': panneau('<span style="color:var(--or)">Toile Premium</span>', `<p>${moi.premium ? '<b style="color:var(--or)">Tu es Premium ✓</b> Merci de soutenir Toile !' : 'Soutiens Toile et brille sur la carte.'}</p><ul><li><b>Badge doré</b> sur ton profil</li><li><b>Bulle plus grande</b> sur la carte</li><li><b>Pas de publicité</b></li></ul><div class="recap"><div><span>Prix</span><b>500 FCFA / 30 jours</b></div></div><button class="btn-paie" style="margin-top:12px" data-act="premium">${moi.premium ? 'Prolonger de 30 jours' : 'Devenir Premium'} · 500 FCFA</button><p class="p-meta">Paiement par MTN MoMo ou Wave, vérifié par l'équipe Toile.</p>`); break;
     case 'parrainage': {
       const { data } = await sb.from('profils').select('code_parrainage').eq('id', MOI).maybeSingle();
