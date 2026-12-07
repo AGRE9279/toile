@@ -111,6 +111,15 @@ h4{margin:16px 0 8px;font-size:14px;color:var(--mute);font-weight:600}
 .resolu b.ok{color:var(--vert)}
 .reps p.best{border:1px solid rgba(52,211,153,.5);background:rgba(52,211,153,.10)}
 .btn-best{margin-left:6px;border:0;border-radius:12px;padding:2px 9px;font-size:12px;font-weight:700;background:var(--pan);color:var(--vert);border:1px solid rgba(52,211,153,.45)}
+.qz-q{border:1px solid var(--ligne);border-radius:12px;padding:10px 12px;margin:10px 0}
+.qz-q legend{padding:0 4px;font-size:15px}
+.qz-c{display:flex;gap:9px;align-items:center;padding:8px 10px;border-radius:10px;margin-top:6px;background:var(--pan2);font-size:15px;cursor:pointer}
+.qz-c input[type=radio]{width:20px;height:20px;flex:none;accent-color:var(--vio)}
+.qz-c.bon{background:rgba(52,211,153,.18);outline:1.5px solid var(--vert)}
+.qz-c.faux{background:rgba(244,114,182,.15);outline:1.5px solid var(--rose)}
+.qz-expl{margin-top:8px;font-size:14px}
+.qz-in,.qz-edit textarea,.qz-edit input[name=x]{width:100%;margin-top:8px;border-radius:10px;border:1px solid var(--ligne);background:var(--bg);color:var(--ink);padding:9px 11px;font:inherit;font-size:16px}
+.qz-edit input[name=c]{flex:1;min-width:0;border:0;background:transparent;color:var(--ink);font:inherit;font-size:16px;padding:2px}
 .p-nom{background:none;border:0;padding:0;font-weight:600;text-align:left;font-size:15px}
 .p-meta{font-size:13px;color:var(--mute);line-height:1.3}
 .p-txt{margin:8px 0 6px;font-size:15.5px;overflow-wrap:anywhere}
@@ -497,6 +506,7 @@ function classement(){
   const sc = {}, depuis = Date.now() - 30*864e5;
   POSTS.forEach(p => { if (p.t > depuis) sc[p.auteur] = (sc[p.auteur]||0) + p.likes + 2*p.reps.filter(r => r.a !== p.auteur).length + p.tips/50; });   // ses propres réponses ne comptent pas
   POSTS.forEach(p => { if (p.t > depuis && p.best){ const r = p.reps.find(x => x.id === p.best); if (r && r.a !== p.auteur) sc[r.a] = (sc[r.a]||0) + 5; } });   // meilleure réponse : +5
+  QRES.forEach(r => { if (new Date(r.cree_le).getTime() > depuis) sc[r.profil_id] = (sc[r.profil_id]||0) + r.score; });   // quiz : 1 point par bonne réponse
   PERS.forEach(p => p.score = Math.round(sc[p.id]||0));
   top3 = PERS.filter(p => p.score >= SEUIL_COURONNE && !bloques.has(p.id)).sort((a,b) => b.score - a.score).slice(0,3).map(p => p.id);
 }
@@ -856,7 +866,7 @@ function rendreFil(){
   derniers.clear();
   $('#top').innerHTML = top3.map((id, i) => { const p = P[id];
     return `<button data-act="personne" data-id="${id}"><b><span style="color:var(--or)">♛</span> ${esc(p.nom)}</b>${esc(p.fil)}<br><em>${i+1}<sup>${i ? 'e' : 'er'}</sup> · ${p.score} pts</em></button>`; }).join('')
-    || `<p class="p-meta" style="margin:0">La couronne ♛ se gagne à partir de ${SEUIL_COURONNE} points ce mois-ci : 1 point par j'aime, 2 points par réponse d'un autre élève.</p>`;
+    || `<p class="p-meta" style="margin:0">La couronne ♛ se gagne à partir de ${SEUIL_COURONNE} points ce mois-ci : 1 point par j'aime, 2 points par réponse d'un autre élève, 1 point par bonne réponse aux quiz.</p>`;
 }
 function toutRafraichir(){ classement(); if (!document.activeElement?.closest('form[data-rep]')) rendreFil(); rafraichirFiche(); }
 
@@ -871,6 +881,16 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const id = b.dataset.id, act = b.dataset.act;
   if (act === 'fermer') return fermer();
+  if (act === 'quiz-ouvrir') return ouvrirQuiz(id);
+  if (act === 'quiz-liste') return panneauQuiz();
+  if (act === 'quiz-filtre'){ quizFiltre = id || ''; return panneauQuiz(); }
+  if (act === 'quiz-creer') return panneauCreerQuiz();
+  if (act === 'quiz-ajouter'){ const box = $('#qz-questions'), n = box.children.length + 1; if (n > 15) return toast('15 questions au maximum.'); box.insertAdjacentHTML('beforeend', blocQuiz(n)); return; }
+  if (act === 'quiz-masquer'){
+    const { error } = await sb.rpc('masquer_quiz', { p_quiz: id, masque: b.dataset.v === 'true' });
+    if (error) return toast(phrase(error));
+    toast(b.dataset.v === 'true' ? 'Quiz masqué.' : 'Quiz réaffiché.'); return panneauQuiz();
+  }
   if (act === 'resoudre'){
     const p = postPar(id); if (!p || p.auteur !== MOI) return;
     const avant = p.best, rep = b.dataset.rep, nouveau = p.best === rep ? null : rep;
@@ -1285,6 +1305,7 @@ async function rattraper(){
     if (sv){ PAIRES.clear(); Object.keys(abonnes).forEach(k => delete abonnes[k]);
       sv.forEach(x => { PAIRES.add(x.suiveur_id + '|' + x.suivi_id); abonnes[x.suivi_id] = (abonnes[x.suivi_id] || 0) + 1; }); majFilsSuivi(); }
     if (maj){ const presents = new Set(maj.map(r => r.id)); vus.forEach(id => { if (!presents.has(id)) enleverPost(id); }); }
+    await chargerQRES();
     toutRafraichir();
   } catch(e){ /* pas de réseau : on réessaiera */ }
   rattrapeEnCours = false;
@@ -1322,6 +1343,7 @@ const IC = {
 };
 const MENU = [
   ['Explorer', [['carte','La carte'], ['fil','Fil récent'], ['reseau','Mon réseau'], ['profil','Mon profil'], ['classement','Classement']]],
+  ['Étudier', [['quiz','Quiz et révisions']]],
   ['Ensemble', [['messages','Messages'], ['groupes','Groupes'], ['annonces','Petites annonces'], ['defis','Défis']]],
   ['Gagner', [['paiements','Payer et être payé'], ['portefeuille','Mon portefeuille'], ['fiches','Fiches et tutos'], ['prof','Espace prof'], ['parrainage','Parrainage']]],
   ['', [['premium','Toile Premium']]],
@@ -1364,10 +1386,121 @@ function panneau(titre, corps){
 const ligne = (gauche, droite, attrs='') => `<button class="ligne-l" ${attrs}>${gauche}<span class="d">${droite}</span></button>`;
 const bientot = (titre, texte, etape) => panneau(titre, `<p>${texte}</p><p class="p-meta">Cette partie arrive à l'<b>étape ${etape}</b> de Toile.</p>`);
 
+/* =========================================================
+   QUIZ ET RÉVISIONS : QCM créés par les profs vérifiés (et l'admin).
+   Les bonnes réponses restent dans la base : elles n'arrivent qu'après avoir répondu.
+   ========================================================= */
+IC.quiz = '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.4"/><circle cx="12" cy="17" r=".6"/>';
+let QRES = [];                // résultats de quiz des 30 derniers jours (pour le classement)
+const mesQuiz = {};           // quiz_id -> { score, total } : mes quiz déjà faits
+let quizFiltre = '', quizEnCours = null;
+async function chargerQRES(){
+  const depuis = new Date(Date.now() - 30*864e5).toISOString();
+  const { data } = await sb.from('quiz_resultats').select('profil_id, quiz_id, score, total, cree_le').gte('cree_le', depuis).limit(5000);
+  if (data){ QRES = data; data.forEach(r => { if (r.profil_id === MOI) mesQuiz[r.quiz_id] = r; }); }
+}
+chargerQRES().then(toutRafraichir).catch(() => {});
+
+async function panneauQuiz(){
+  menuActif = 'quiz';
+  panneau('Quiz et révisions', '<p class="p-meta">Chargement…</p>');
+  const [{ data: qz, error }, { data: mr }] = await Promise.all([
+    sb.from('quiz').select('id, auteur_id, titre, matiere, niveau, nb_questions, statut, cree_le').order('cree_le', { ascending: false }).limit(200),
+    sb.from('quiz_resultats').select('quiz_id, score, total').eq('profil_id', MOI)]);
+  if (menuActif !== 'quiz') return;
+  if (error) return panneau('Quiz et révisions', `<p class="p-meta">${esc(phrase(error))}</p>`);
+  (mr || []).forEach(r => mesQuiz[r.quiz_id] = r);
+  const moi = P[MOI], createur = moi.role === 'prof' || moi.role === 'admin';
+  const liste = (qz || []).filter(q => q.statut === 'publie' || q.auteur_id === MOI || moi.role === 'admin');
+  const matieres = [...new Set(liste.map(q => q.matiere))].sort((a, b) => a.localeCompare(b, 'fr'));
+  if (quizFiltre && !matieres.includes(quizFiltre)) quizFiltre = '';
+  const vus = liste.filter(q => !quizFiltre || q.matiere === quizFiltre);
+  panneau('Quiz et révisions', `<p class="p-meta">Des QCM préparés par les profs vérifiés. Tu gagnes 1 point au classement par bonne réponse, au premier essai.</p>
+    ${createur ? '<button class="gros" data-act="quiz-creer" style="margin:8px 0">+ Créer un quiz</button>' : ''}
+    ${matieres.length > 1 ? `<div class="onglets" style="flex-wrap:wrap">${['', ...matieres].map(m => `<button class="chip" data-act="quiz-filtre" data-id="${esc(m)}" aria-pressed="${m === quizFiltre}">${m ? esc(m) : 'Toutes'}</button>`).join('')}</div>` : ''}
+    <div class="liste">${vus.map(q => { const r = mesQuiz[q.id];
+      return ligne(`<span><b>${esc(q.titre)}</b><small>${esc(q.matiere)} · ${esc(NIVEAUX[q.niveau] || '')} · ${q.nb_questions} questions${P[q.auteur_id] ? ' · ' + esc(P[q.auteur_id].nom) : ''}${q.statut === 'masque' ? ' · masqué' : ''}</small></span>`,
+        r ? `<span style="color:var(--vert)">${r.score}/${r.total} ✓</span>` : 'Commencer', `data-act="quiz-ouvrir" data-id="${q.id}"`); }).join('')
+      || `<p class="p-meta">Aucun quiz pour l'instant.${createur ? ' Crée le premier !' : ' Les profs vont bientôt en publier.'}</p>`}</div>`);
+}
+
+async function ouvrirQuiz(id){
+  panneau('Quiz', '<p class="p-meta">Chargement…</p>');
+  const [{ data: q }, { data: qs, error }] = await Promise.all([
+    sb.from('quiz').select('id, auteur_id, titre, matiere, niveau, nb_questions, statut').eq('id', id).maybeSingle(),
+    sb.from('quiz_questions').select('id, ordre, enonce, choix').eq('quiz_id', id).order('ordre')]);
+  if (error || !q || !qs) return panneau('Quiz', '<p class="p-meta">Quiz introuvable.</p><div class="liens-mod"><button data-act="quiz-liste">← Tous les quiz</button></div>');
+  quizEnCours = { q, qs };
+  const r = mesQuiz[id], moi = P[MOI];
+  panneau(esc(q.titre), `<p class="p-meta">${esc(q.matiere)} · ${esc(NIVEAUX[q.niveau] || '')} · ${qs.length} questions${P[q.auteur_id] ? ' · par ' + esc(P[q.auteur_id].nom) : ''}</p>
+    ${r ? `<p class="p-meta" style="color:var(--vert)">Déjà fait : ${r.score}/${r.total}. Tu peux le refaire pour t'entraîner, sans nouveaux points.</p>` : ''}
+    <form data-quiz="${q.id}">${qs.map(x => `<fieldset class="qz-q" data-ordre="${x.ordre}"><legend><b>${x.ordre}.</b> ${esc(x.enonce)}</legend>
+      ${x.choix.map((c, i) => `<label class="qz-c"><input type="radio" name="q${x.ordre}" value="${i}"><span>${esc(c)}</span></label>`).join('')}<div class="qz-expl" hidden></div></fieldset>`).join('')}
+      <button class="gros" type="submit">Valider mes réponses</button></form>
+    <div class="liens-mod"><button data-act="quiz-liste">← Tous les quiz</button>${q.auteur_id === MOI || moi.role === 'admin' ? `<button data-act="quiz-masquer" data-id="${q.id}" data-v="${q.statut !== 'masque'}">${q.statut === 'masque' ? 'Réafficher ce quiz' : 'Masquer ce quiz'}</button>` : ''}</div>`);
+}
+
+async function validerQuiz(f){
+  const { q, qs } = quizEnCours || {}; if (!q || q.id !== f.dataset.quiz) return;
+  const rep = qs.map(x => { const c = f.querySelector(`input[name="q${x.ordre}"]:checked`); return c ? +c.value : -1; });
+  if (rep.includes(-1)) return toast('Réponds à toutes les questions avant de valider.');
+  const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
+  const { data, error } = await sb.rpc('repondre_quiz', { p_quiz: q.id, p_reponses: rep });
+  if (error){ btn.disabled = false; return toast(phrase(error)); }
+  (data.correction || []).forEach(c => {
+    const fs = f.querySelector(`.qz-q[data-ordre="${c.ordre}"]`); if (!fs) return;
+    const choisi = rep[c.ordre - 1], ok = choisi === c.bonne;
+    fs.querySelectorAll('.qz-c').forEach((l, i) => { l.classList.toggle('bon', i === c.bonne); l.classList.toggle('faux', i === choisi && !ok); l.querySelector('input').disabled = true; });
+    const e = fs.querySelector('.qz-expl'); e.hidden = false;
+    e.innerHTML = `<b style="color:${ok ? 'var(--vert)' : 'var(--rose)'}">${ok ? '✓ Bonne réponse' : '✗ Mauvaise réponse'}</b>${c.explication ? ' · ' + esc(c.explication) : ''}`;
+  });
+  btn.remove();
+  f.insertAdjacentHTML('afterbegin', `<div class="resolu" style="font-size:16px"><b class="ok">Score : ${data.score}/${data.total}</b>${data.premiere ? ` · +${data.score} point${data.score > 1 ? 's' : ''} au classement` : ' · entraînement (points déjà comptés)'}</div>`);
+  if (data.premiere){ mesQuiz[q.id] = { quiz_id: q.id, score: data.score, total: data.total }; QRES.push({ profil_id: MOI, quiz_id: q.id, score: data.score, cree_le: new Date().toISOString() }); toutRafraichir(); }
+  $('#fiche').scrollTop = 0;
+}
+
+const blocQuiz = n => `<fieldset class="qz-q qz-edit" data-n="${n}"><legend><b>Question ${n}</b></legend>
+  <textarea name="e" maxlength="300" rows="2" placeholder="Énoncé de la question" required minlength="3"></textarea>
+  ${[0,1,2,3].map(i => `<label class="qz-c"><input type="radio" name="b${n}" value="${i}" ${i === 0 ? 'checked' : ''} aria-label="C'est la bonne réponse"><input name="c" maxlength="120" placeholder="Réponse ${'ABCD'[i]}" required></label>`).join('')}
+  <input name="x" maxlength="300" placeholder="Explication de la bonne réponse (conseillé)"></fieldset>`;
+function panneauCreerQuiz(){
+  panneau('Créer un quiz', `<p class="p-meta">Écris 3 à 15 questions. Pour chacune, <b>coche le rond à gauche de la bonne réponse</b> et ajoute une courte explication : l'élève la verra après avoir répondu.</p>
+    <form data-creer-quiz>
+      <input name="titre" class="qz-in" maxlength="80" minlength="3" placeholder="Titre (ex. Les fractions)" required>
+      <input name="matiere" class="qz-in" maxlength="40" minlength="2" placeholder="Matière (ex. Maths)" list="qz-matieres" required>
+      <datalist id="qz-matieres">${['Maths','Français','Anglais','Physique-Chimie','SVT','Histoire-Géographie','Philosophie','Électricité','Électronique','Mécanique','Menuiserie','Maçonnerie','Comptabilité','Informatique'].map(m => `<option value="${m}">`).join('')}</datalist>
+      <select name="niveau" class="qz-in">${Object.entries(NIVEAUX).map(([k, v]) => `<option value="${k}" ${k === P[MOI].niveau ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <div id="qz-questions">${[1,2,3].map(blocQuiz).join('')}</div>
+      <button type="button" class="gros" data-act="quiz-ajouter" style="background:var(--pan2);color:var(--vio2);margin:8px 0">+ Ajouter une question</button>
+      <button type="submit" class="gros">Publier le quiz</button>
+    </form>
+    <div class="liens-mod"><button data-act="quiz-liste">← Annuler</button></div>`);
+}
+async function publierQuiz(f){
+  const el = f.elements;
+  const questions = [...f.querySelectorAll('.qz-edit')].map(fs => ({
+    enonce: fs.querySelector('[name=e]').value.trim(),
+    choix: [...fs.querySelectorAll('[name=c]')].map(i => i.value.trim()),
+    bonne: +fs.querySelector('input[type=radio]:checked').value,
+    explication: fs.querySelector('[name=x]').value.trim() }));
+  if (questions.some(q => q.enonce.length < 3 || q.choix.some(c => !c))) return toast('Remplis chaque question et ses 4 réponses.');
+  const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
+  const { error } = await sb.rpc('creer_quiz', { p_titre: el.titre.value.trim(), p_matiere: el.matiere.value.trim(), p_niveau: el.niveau.value, p_questions: questions });
+  btn.disabled = false;
+  if (error){ const m = error.message || ''; return toast(m.includes('RESERVE_PROFS') ? 'Seuls les profs vérifiés peuvent créer un quiz.' : m.includes('TROP_DE_QUIZ') ? 'Trop de quiz aujourd\'hui : réessaie demain.' : phrase(error)); }
+  toast('Quiz publié ! Les élèves peuvent le faire tout de suite.'); quizFiltre = ''; panneauQuiz();
+}
+document.addEventListener('submit', e => {
+  const f = e.target;
+  if (f.matches('form[data-quiz]')){ e.preventDefault(); validerQuiz(f); }
+  else if (f.matches('form[data-creer-quiz]')){ e.preventDefault(); publierQuiz(f); }
+});
+
 function panneauClassement(portee){
   const moi = P[MOI];
   const liste = PERS.filter(p => !bloques.has(p.id) && (portee === 'tous' || (moi.etab && p.etab === moi.etab))).sort((a,b) => b.score - a.score).slice(0, 50);
-  panneau('Classement du mois', `<p class="p-meta">Score = j'aime + 2 × réponses des autres + 5 par meilleure réponse, ce mois-ci. Couronne ♛ pour les 3 premiers ayant au moins ${SEUIL_COURONNE} points.</p>
+  panneau('Classement du mois', `<p class="p-meta">Score = j'aime + 2 × réponses des autres + 5 par meilleure réponse + 1 par bonne réponse aux quiz, ce mois-ci. Couronne ♛ pour les 3 premiers ayant au moins ${SEUIL_COURONNE} points.</p>
     <div class="onglets"><button data-cl="tous" aria-pressed="${portee === 'tous'}">Tout Toile</button>${moi.etab ? `<button data-cl="etab" aria-pressed="${portee !== 'tous'}">Mon établissement</button>` : ''}</div>
     <div class="liste">${liste.map((p, i) => ligne(`<b style="width:22px">${i+1}</b>${pastille(p)}<span>${esc(p.nom)}${top3.includes(p.id) ? ' <span style="color:var(--or)">♛</span>' : ''}<small>${esc(p.fil)}</small></span>`,
       `${p.score} pts`, `data-act="personne" data-id="${p.id}"`)).join('')}</div>`);
@@ -1398,6 +1531,7 @@ const GUIDE = [
   ['❤️', 'Aimer, répondre, suivre', `<ul>
     <li><b>❤ J'aime</b> : touche le cœur sous une publication (encore une fois pour retirer).</li>
     <li><b>Répondre</b> : écris ta réponse sous la publication.</li>
+    <li><b>Quiz</b> : menu ☰ → Quiz et révisions. Des QCM préparés par les profs ; 1 point par bonne réponse au premier essai.</li>
     <li><b>Question résolue</b> : sous ta question, touche « ✓ C'est la bonne réponse » à côté de la réponse qui t'a aidé. Son auteur gagne 5 points.</li>
     <li><b>Suivre</b> : ouvre la fiche d'un élève et touche « Suivre ». Il rejoint <b>ton réseau</b> et un fil violet relie vos bulles (pointillés : un seul suit ; trait plein : vous vous suivez tous les deux).</li>
     <li>Les j'aime et réponses reçus te font monter au <b>classement du mois</b> (menu ☰).</li></ul>`],
@@ -1501,6 +1635,7 @@ async function actionMenu(k){
       montre.reseau = true; document.querySelector('.chip[data-f=reseau]').setAttribute('aria-pressed', 'true');
       fermer(); setTimeout(() => toutVoir(true), 50); toast(suivis.size ? 'Seulement toi et les personnes que tu suis.' : 'Tu ne suis personne pour l\'instant : touche une bulle, puis « Suivre ».'); break;
     case 'profil': ouvrir(byId.get('P:'+MOI)); break;
+    case 'quiz': panneauQuiz(); break;
     case 'classement': panneauClassement('tous'); break;
     case 'groupes': {
       const etabs = {}; PERS.forEach(p => { if (p.etab) etabs[p.etab] = (etabs[p.etab] || 0) + 1; });

@@ -1,6 +1,6 @@
 // TOILE — petit « service worker » : garde l'appli dans le téléphone pour qu'elle
 // s'ouvre vite, même avec une 4G faible. Les données (base Supabase) ne sont JAMAIS gardées ici.
-const CACHE = 'toile-v14';
+const CACHE = 'toile-v15';
 const FICHIERS = ['./', './index.html', './carte.html','./admin.html', './config.js', './supabase-2.49.4.min.js',
   './manifest.webmanifest', './favicon.svg', './icone-192.png', './icone-512.png', './icone-maskable-512.png', './apple-touch-icon.png'];
 
