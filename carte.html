@@ -107,6 +107,10 @@ h4{margin:16px 0 8px;font-size:14px;color:var(--mute);font-weight:600}
 .p-suivre{margin-left:auto;flex:none;height:32px;padding:0 12px;border-radius:16px;border:0;background:var(--vio);color:#fff;font-weight:600;font-size:13px}
 .p-suivre.suivi{background:var(--pan2);color:var(--vio2);border:1px solid var(--actif)}
 .m-prof{display:inline-block;font-size:11px;font-weight:700;color:var(--vert);background:rgba(52,211,153,.14);border-radius:8px;padding:1px 6px;margin-left:4px;vertical-align:1px}
+.resolu{margin:8px 0 4px;padding:8px 10px;border-radius:10px;background:rgba(52,211,153,.12);border:1px solid rgba(52,211,153,.35);font-size:14px}
+.resolu b.ok{color:var(--vert)}
+.reps p.best{border:1px solid rgba(52,211,153,.5);background:rgba(52,211,153,.10)}
+.btn-best{margin-left:6px;border:0;border-radius:12px;padding:2px 9px;font-size:12px;font-weight:700;background:var(--pan);color:var(--vert);border:1px solid rgba(52,211,153,.45)}
 .p-nom{background:none;border:0;padding:0;font-weight:600;text-align:left;font-size:15px}
 .p-meta{font-size:13px;color:var(--mute);line-height:1.3}
 .p-txt{margin:8px 0 6px;font-size:15.5px;overflow-wrap:anywhere}
@@ -381,10 +385,10 @@ function publication(r){
   return { id: r.id, auteur: r.auteur_id, texte: r.texte || '', t: new Date(r.cree_le).getTime(),
            likes: r.nb_jaime || 0, aime: mesJaimes.has(r.id), tips: r.total_soutien || 0, paye: (r.total_soutien || 0) > 0,
            boost: !!(r.boost_jusqua && new Date(r.boost_jusqua) > new Date()), photo: r.photo_url || null,
-           reps: [], nbReps: r.nb_reponses || 0, sujets: sujetsDe(r.texte || '') };
+           reps: [], nbReps: r.nb_reponses || 0, sujets: sujetsDe(r.texte || ''), best: r.meilleure_reponse || null };
 }
 const COLS_PROFIL = 'id, nom, niveau, filiere, classe, photo_url, role, verifie, premium_jusqua, etablissements(nom, ville)';
-const COLS_PUB = 'id, auteur_id, parent_id, texte, photo_url, nb_jaime, nb_reponses, total_soutien, boost_jusqua, statut, cree_le';
+const COLS_PUB = 'id, auteur_id, parent_id, texte, photo_url, nb_jaime, nb_reponses, total_soutien, boost_jusqua, statut, cree_le, meilleure_reponse';
 
 async function charger(){
   const [rP, rM, rJ, rS, rB] = await Promise.all([
@@ -492,6 +496,7 @@ const SEUIL_COURONNE = 10;   // points minimum pour gagner la couronne ♛ (à c
 function classement(){
   const sc = {}, depuis = Date.now() - 30*864e5;
   POSTS.forEach(p => { if (p.t > depuis) sc[p.auteur] = (sc[p.auteur]||0) + p.likes + 2*p.reps.filter(r => r.a !== p.auteur).length + p.tips/50; });   // ses propres réponses ne comptent pas
+  POSTS.forEach(p => { if (p.t > depuis && p.best){ const r = p.reps.find(x => x.id === p.best); if (r && r.a !== p.auteur) sc[r.a] = (sc[r.a]||0) + 5; } });   // meilleure réponse : +5
   PERS.forEach(p => p.score = Math.round(sc[p.id]||0));
   top3 = PERS.filter(p => p.score >= SEUIL_COURONNE && !bloques.has(p.id)).sort((a,b) => b.score - a.score).slice(0,3).map(p => p.id);
 }
@@ -797,12 +802,13 @@ function cartePost(p, neuf){
     ${p.texte ? `<p class="p-txt">${texteAvecSujets(p.texte)}</p>` : ''}
     ${p.photo ? `<img class="p-photo" src="${esc(p.photo)}" alt="Photo de la publication" loading="lazy">` : ''}
     ${p.tips || p.boost ? `<div class="gain">${p.boost ? 'Boostée · ' : ''}${p.tips ? fcfa(p.tips) + ' de soutien reçu' : ''}</div>` : ''}
+    ${(() => { const b = p.best && reps.find(r => r.id === p.best); return b ? `<div class="resolu"><b class="ok">✓ Question résolue</b> · meilleure réponse de <b>${esc(P[b.a].nom)}</b> : ${esc(b.x)}</div>` : ''; })()}
     <div class="actions">
       <button class="${p.aime ? 'aime' : ''}" ${a.id === MOI ? 'disabled title="On ne peut pas aimer sa propre publication"' : ''} data-act="aime" data-id="${p.id}" aria-pressed="${p.aime}" aria-label="J'aime">${p.aime ? ICO.coeurPlein : ICO.coeur}${p.likes}</button>
       <button data-act="repondre" data-id="${p.id}">${ICO.bulle}${reps.length || ''} Répondre</button>
       ${a.id !== MOI ? `<button class="soutien" data-act="soutenir" data-id="${p.id}">${ICO.piece}Soutenir</button>` : ''}
     </div>
-    ${repOuverte === p.id ? `<div class="reps">${reps.map(r => `<p><b>${esc(P[r.a].nom)}</b> · ${esc(r.x)}</p>`).join('')}
+    ${repOuverte === p.id ? `<div class="reps">${reps.slice().sort((x, y) => (y.id === p.best) - (x.id === p.best)).map(r => `<p class="${r.id === p.best ? 'best' : ''}"><b>${esc(P[r.a].nom)}</b> · ${esc(r.x)}${r.id === p.best ? ' <b style="color:var(--vert)">✓ Meilleure réponse</b>' : ''}${p.auteur === MOI && r.a !== MOI ? `<button class="btn-best" data-act="resoudre" data-id="${p.id}" data-rep="${r.id}">${r.id === p.best ? 'Retirer le ✓' : '✓ C\'est la bonne réponse'}</button>` : ''}</p>`).join('')}
       <form data-rep="${p.id}"><input placeholder="Ta réponse…" aria-label="Ta réponse" value="${esc(brouillon)}" maxlength="300"><button>Envoyer</button></form></div>` : ''}
   </article>`;
 }
@@ -865,6 +871,14 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const id = b.dataset.id, act = b.dataset.act;
   if (act === 'fermer') return fermer();
+  if (act === 'resoudre'){
+    const p = postPar(id); if (!p || p.auteur !== MOI) return;
+    const avant = p.best, rep = b.dataset.rep, nouveau = p.best === rep ? null : rep;
+    p.best = nouveau; toutRafraichir();
+    const { error } = await sb.rpc('marquer_resolu', { p_pub: id, p_rep: nouveau });
+    if (error){ p.best = avant; toutRafraichir(); return toast('Impossible de marquer la réponse : ' + phrase(error)); }
+    return toast(nouveau ? 'Merci ! Cette réponse est marquée comme la meilleure (+5 points pour son auteur).' : 'Le ✓ est retiré.');
+  }
   if (act === 'personne'){ const n = byId.get('P:'+id); if (n){ if (!visible(n)) resetFiltres(); ouvrir(n); } return; }
   if (act === 'sujet'){ const n = byId.get('T:'+id); if (n){ if (!visible(n)) resetFiltres(); ouvrir(n); } else toast('Ce sujet n\'est pas sur la carte en ce moment.'); return; }
   if (act === 'repondre'){ repOuverte = repOuverte === id ? null : id; brouillon = ''; classement(); rendreFil(); rafraichirFiche();
@@ -1232,6 +1246,7 @@ sb.channel('toile-carte')
     const p = postPar(r.id); if (!p) return;
     if (r.nb_jaime > p.likes){ const n = noeudDe(p); if (n) n.flash = Date.now(); }
     p.likes = r.nb_jaime; p.tips = r.total_soutien || 0; p.paye = p.tips > 0;
+    if ('meilleure_reponse' in r) p.best = r.meilleure_reponse || null;
     toutRafraichir();
   }))
   .on('postgres_changes', { event: 'DELETE', schema: 'toile', table: 'publications' }, ({ old: r }) => quandDirect(() => r?.id && enleverPost(r.id)))
@@ -1256,7 +1271,7 @@ async function rattraper(){
     const [{ data: pr }, { data: pubs }, { data: maj }, { data: sv }] = await Promise.all([
       sb.from('profils').select(COLS_PROFIL).eq('statut', 'actif').gte('cree_le', depuis),
       sb.from('publications').select(COLS_PUB).gte('cree_le', depuis).order('cree_le').limit(200),
-      vus.length ? sb.from('publications').select('id, nb_jaime, total_soutien, statut').in('id', vus) : Promise.resolve({ data: [] }),
+      vus.length ? sb.from('publications').select('id, nb_jaime, total_soutien, statut, meilleure_reponse').in('id', vus) : Promise.resolve({ data: [] }),
       sb.from('suivis').select('suiveur_id, suivi_id').limit(5000)]);
     (pr || []).forEach(d => { if (!P[d.id]) noeudPersonne(personne(d)); });
     (pubs || []).forEach(r => {
@@ -1265,7 +1280,7 @@ async function rattraper(){
     });
     (maj || []).forEach(r => {
       if (r.statut !== 'visible') return enleverPost(r.id);
-      const p = postPar(r.id); if (p){ p.likes = r.nb_jaime; p.tips = r.total_soutien || 0; p.paye = p.tips > 0; }
+      const p = postPar(r.id); if (p){ p.likes = r.nb_jaime; p.tips = r.total_soutien || 0; p.paye = p.tips > 0; p.best = r.meilleure_reponse || null; }
     });
     if (sv){ PAIRES.clear(); Object.keys(abonnes).forEach(k => delete abonnes[k]);
       sv.forEach(x => { PAIRES.add(x.suiveur_id + '|' + x.suivi_id); abonnes[x.suivi_id] = (abonnes[x.suivi_id] || 0) + 1; }); majFilsSuivi(); }
@@ -1352,7 +1367,7 @@ const bientot = (titre, texte, etape) => panneau(titre, `<p>${texte}</p><p class
 function panneauClassement(portee){
   const moi = P[MOI];
   const liste = PERS.filter(p => !bloques.has(p.id) && (portee === 'tous' || (moi.etab && p.etab === moi.etab))).sort((a,b) => b.score - a.score).slice(0, 50);
-  panneau('Classement du mois', `<p class="p-meta">Score = j'aime + 2 × réponses des autres, reçus ce mois-ci. Couronne ♛ pour les 3 premiers ayant au moins ${SEUIL_COURONNE} points.</p>
+  panneau('Classement du mois', `<p class="p-meta">Score = j'aime + 2 × réponses des autres + 5 par meilleure réponse, ce mois-ci. Couronne ♛ pour les 3 premiers ayant au moins ${SEUIL_COURONNE} points.</p>
     <div class="onglets"><button data-cl="tous" aria-pressed="${portee === 'tous'}">Tout Toile</button>${moi.etab ? `<button data-cl="etab" aria-pressed="${portee !== 'tous'}">Mon établissement</button>` : ''}</div>
     <div class="liste">${liste.map((p, i) => ligne(`<b style="width:22px">${i+1}</b>${pastille(p)}<span>${esc(p.nom)}${top3.includes(p.id) ? ' <span style="color:var(--or)">♛</span>' : ''}<small>${esc(p.fil)}</small></span>`,
       `${p.score} pts`, `data-act="personne" data-id="${p.id}"`)).join('')}</div>`);
@@ -1383,6 +1398,7 @@ const GUIDE = [
   ['❤️', 'Aimer, répondre, suivre', `<ul>
     <li><b>❤ J'aime</b> : touche le cœur sous une publication (encore une fois pour retirer).</li>
     <li><b>Répondre</b> : écris ta réponse sous la publication.</li>
+    <li><b>Question résolue</b> : sous ta question, touche « ✓ C'est la bonne réponse » à côté de la réponse qui t'a aidé. Son auteur gagne 5 points.</li>
     <li><b>Suivre</b> : ouvre la fiche d'un élève et touche « Suivre ». Il rejoint <b>ton réseau</b> et un fil violet relie vos bulles (pointillés : un seul suit ; trait plein : vous vous suivez tous les deux).</li>
     <li>Les j'aime et réponses reçus te font monter au <b>classement du mois</b> (menu ☰).</li></ul>`],
   ['🔎', 'Chercher et filtrer', `<ul>
