@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Toile — la carte</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="icone-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Toile">
 <meta name="theme-color" content="#0d0a17">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -483,11 +488,12 @@ function majFilsSuivi(){
 
 /* Classement du mois : score = j'aime + 2 × réponses (30 derniers jours) */
 let top3 = [];
+const SEUIL_COURONNE = 10;   // points minimum pour gagner la couronne ♛ (à changer ici si besoin)
 function classement(){
   const sc = {}, depuis = Date.now() - 30*864e5;
   POSTS.forEach(p => { if (p.t > depuis) sc[p.auteur] = (sc[p.auteur]||0) + p.likes + 2*p.reps.filter(r => r.a !== p.auteur).length + p.tips/50; });   // ses propres réponses ne comptent pas
   PERS.forEach(p => p.score = Math.round(sc[p.id]||0));
-  top3 = PERS.filter(p => p.score > 0 && !bloques.has(p.id)).sort((a,b) => b.score - a.score).slice(0,3).map(p => p.id);
+  top3 = PERS.filter(p => p.score >= SEUIL_COURONNE && !bloques.has(p.id)).sort((a,b) => b.score - a.score).slice(0,3).map(p => p.id);
 }
 
 /* =========================================================
@@ -844,7 +850,7 @@ function rendreFil(){
   derniers.clear();
   $('#top').innerHTML = top3.map((id, i) => { const p = P[id];
     return `<button data-act="personne" data-id="${id}"><b><span style="color:var(--or)">♛</span> ${esc(p.nom)}</b>${esc(p.fil)}<br><em>${i+1}<sup>${i ? 'e' : 'er'}</sup> · ${p.score} pts</em></button>`; }).join('')
-    || '<p class="p-meta" style="margin:0">Le classement apparaîtra avec les premiers j\'aime.</p>';
+    || `<p class="p-meta" style="margin:0">La couronne ♛ se gagne à partir de ${SEUIL_COURONNE} points ce mois-ci : 1 point par j'aime, 2 points par réponse d'un autre élève.</p>`;
 }
 function toutRafraichir(){ classement(); if (!document.activeElement?.closest('form[data-rep]')) rendreFil(); rafraichirFiche(); }
 
@@ -1346,7 +1352,7 @@ const bientot = (titre, texte, etape) => panneau(titre, `<p>${texte}</p><p class
 function panneauClassement(portee){
   const moi = P[MOI];
   const liste = PERS.filter(p => !bloques.has(p.id) && (portee === 'tous' || (moi.etab && p.etab === moi.etab))).sort((a,b) => b.score - a.score).slice(0, 50);
-  panneau('Classement du mois', `<p class="p-meta">Score = j'aime + 2 × réponses reçus ce mois-ci.</p>
+  panneau('Classement du mois', `<p class="p-meta">Score = j'aime + 2 × réponses des autres, reçus ce mois-ci. Couronne ♛ pour les 3 premiers ayant au moins ${SEUIL_COURONNE} points.</p>
     <div class="onglets"><button data-cl="tous" aria-pressed="${portee === 'tous'}">Tout Toile</button>${moi.etab ? `<button data-cl="etab" aria-pressed="${portee !== 'tous'}">Mon établissement</button>` : ''}</div>
     <div class="liste">${liste.map((p, i) => ligne(`<b style="width:22px">${i+1}</b>${pastille(p)}<span>${esc(p.nom)}${top3.includes(p.id) ? ' <span style="color:var(--or)">♛</span>' : ''}<small>${esc(p.fil)}</small></span>`,
       `${p.score} pts`, `data-act="personne" data-id="${p.id}"`)).join('')}</div>`);
