@@ -86,6 +86,7 @@ h2:first-child{margin-top:4px}
     <button role="tab" data-o="pubs" aria-selected="false">Publications</button>
     <button role="tab" data-o="messages" aria-selected="false">Messages<span class="pastille" id="nbMsg" hidden></span></button>
     <button role="tab" data-o="cours" aria-selected="false">Cours<span class="pastille" id="nbCours" hidden></span></button>
+    <button role="tab" data-o="repetiteurs" aria-selected="false">Répétiteurs</button>
   </nav>
 </header>
 <main id="contenu"><div id="porte">Chargement…</div></main>
@@ -134,7 +135,7 @@ function aller(o){
   onglet = o;
   document.querySelectorAll('nav [data-o]').forEach(b => b.setAttribute('aria-selected', b.dataset.o === o));
   C.innerHTML = '<div id="porte">Chargement…</div>';
-  ({tableau, signal, argent, membres, pubs, messages, cours})[o]().catch(e => { C.innerHTML = `<div class="vide">${esc(phrase(e))}</div>`; });
+  ({tableau, signal, argent, membres, pubs, messages, cours, repetiteurs})[o]().catch(e => { C.innerHTML = `<div class="vide">${esc(phrase(e))}</div>`; });
 }
 async function rpc(nom, args, bouton){
   if (bouton) bouton.disabled = true;
@@ -430,6 +431,33 @@ C.addEventListener('click', async e => {
 });
 compterCours();
 
+/* ================= RÉPÉTITEURS : voir, retirer de la liste, remettre ================= */
+async function repetiteurs(){
+  const [{ data: L, error }, { data: D }] = await Promise.all([
+    sb.from('repetiteurs').select('*').order('cree_le', { ascending: false }).limit(300),
+    sb.from('demandes_rep').select('repetiteur_id, statut').limit(5000)]);
+  if (error) throw error;
+  const ids = L.map(r => r.profil_id), pers = {};
+  if (ids.length){ const { data } = await sb.from('profils').select('id, nom, role, statut').in('id', ids); (data || []).forEach(p => pers[p.id] = p); }
+  const nb = {}; (D || []).forEach(d => { const x = nb[d.repetiteur_id] = nb[d.repetiteur_id] || { tout: 0, ok: 0, non: 0 }; x.tout++; if (d.statut === 'acceptee') x.ok++; if (d.statut === 'refusee' || d.statut === 'reportee') x.non++; });
+  const ved = r => r.vedette_jusqua && new Date(r.vedette_jusqua) > new Date();
+  C.innerHTML = `<p class="aide">Les profs vérifiés qui proposent des cours à domicile. <b>Retirer</b> enlève le répétiteur de la liste des élèves (ses demandes déjà acceptées restent). Tu peux le <b>remettre</b> à tout moment.</p>
+    ${L.length ? L.map(r => { const p = pers[r.profil_id] || {}, n = nb[r.profil_id] || { tout: 0, ok: 0, non: 0 }; return `<div class="carte">
+        <div><span class="etiq ${r.actif ? 'ok' : 'ko'}">${r.actif ? 'Visible' : 'Retiré'}</span>${ved(r) ? '<span class="etiq or">★ En vedette</span>' : ''}${p.statut === 'suspendu' ? '<span class="etiq ko">compte suspendu</span>' : ''}</div>
+        <div style="font-weight:800;margin-top:6px">${esc(p.nom || 'Inconnu')}</div>
+        <div class="meta">${r.matieres.map(esc).join(', ')} · ${esc(r.commune)}, ${esc(r.ville)} · ${r.tarif_mois} FCFA / mois</div>
+        <div class="meta">${n.tout} demande${n.tout > 1 ? 's' : ''} · ${n.ok} acceptée${n.ok > 1 ? 's' : ''} · ${n.non} refusée${n.non > 1 ? 's' : ''}${r.nb_avis ? ' · ★ ' + (r.note_total / r.nb_avis).toFixed(1) + ' (' + r.nb_avis + ' avis)' : ''}</div>
+        ${r.presentation ? `<div class="texte">${esc(r.presentation)}</div>` : ''}
+        <div class="actions">${r.actif ? `<button class="btn ko" data-a="rep-actif" data-id="${r.profil_id}" data-v="false">Retirer de la liste</button>` : `<button class="btn ok" data-a="rep-actif" data-id="${r.profil_id}" data-v="true">Remettre dans la liste</button>`}</div></div>`; }).join('')
+      : '<div class="vide">Aucun répétiteur pour l\'instant.</div>'}`;
+}
+C.addEventListener('click', async e => {
+  const b = e.target.closest('[data-a="rep-actif"]'); if (!b) return;
+  const oui = b.dataset.v === 'true';
+  if (!oui && !confirm('Retirer ce répétiteur de la liste ? Les élèves ne le verront plus.')) return;
+  if (await rpc('admin_repetiteur', { p_id: b.dataset.id, p_actif: oui }, b)){ toast('C\'est fait ✓'); const y = scrollY; await repetiteurs(); scrollTo(0, y); }
+});
+
 /* ================= ACTIONS (boutons) ================= */
 C.addEventListener('click', async e => {
   const b = e.target.closest('[data-a]'); if (!b) return;
@@ -462,7 +490,7 @@ C.addEventListener('click', async e => {
   if (a === 'lire-conv'){ convOuverte = convOuverte === id ? null : id; const y = scrollY; await messages(); scrollTo(0, y); return; }
   if (a === 'mot-suppr') ok = await rpc('admin_mot', { p_mot: id, p_action: 'alerter', p_categorie: '', p_supprimer: true }, b);
   if (a === 'mot-ajout'){ const m = $('#motTxt').value.trim(); if (m.length < 2) return toast('Écris un mot d\'au moins 2 lettres.'); ok = await rpc('admin_mot', { p_mot: m, p_action: $('#motAct').value, p_categorie: 'autre', p_supprimer: false }, b); }
-  if (ok){ toast('C\'est fait ✓'); const y = scrollY; await ({tableau, signal, argent, membres, pubs, messages, cours})[onglet](); scrollTo(0, y); }
+  if (ok){ toast('C\'est fait ✓'); const y = scrollY; await ({tableau, signal, argent, membres, pubs, messages, cours, repetiteurs})[onglet](); scrollTo(0, y); }
 });
 
 aller('tableau');
