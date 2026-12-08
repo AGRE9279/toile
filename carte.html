@@ -1381,7 +1381,6 @@ const IC = {
   classement:'<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0ZM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/>',
   messages:'<path d="M4 5h16v11H9l-5 4Z"/>',
   groupes:'<path d="M3 21h18M5 21V8l7-4 7 4v13M9 21v-5h6v5"/>',
-  annonces:'<path d="M4 10v4h3l6 4V6l-6 4ZM16 9a4 4 0 0 1 0 6"/>',
   defis:'<path d="M6 3v18M6 4h11l-2 4 2 4H6"/>',
   portefeuille:'<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14.5h2"/>',
   fiches:'<path d="M6 3h9l4 4v14H6ZM14 3v5h5M9 13h7M9 17h5"/>',
@@ -1395,7 +1394,7 @@ const IC = {
 const MENU = [
   ['Explorer', [['carte','La carte'], ['fil','Fil récent'], ['reseau','Mon réseau'], ['profil','Mon profil'], ['classement','Classement']]],
   ['Étudier', [['defijour','Défi du jour'], ['erreurs','Mes erreurs'], ['quiz','Quiz et révisions']]],
-  ['Ensemble', [['messages','Messages'], ['groupes','Groupes'], ['annonces','Petites annonces'], ['defis','Défis']]],
+  ['Ensemble', [['messages','Messages'], ['groupes','Groupes']]],
   ['Gagner', [['paiements','Payer et être payé'], ['portefeuille','Mon portefeuille'], ['fiches','Cours des profs'], ['prof','Espace prof'], ['parrainage','Parrainage']]],
   ['', [['premium','Toile Premium']]],
   ['Réglages', [['compte','Mon compte'], ['theme','Thème'], ['aide','Comment ça marche ?'], ['sortir','Se déconnecter']]]
@@ -1435,7 +1434,6 @@ function panneau(titre, corps){
   if (innerWidth <= 820) zone.scrollIntoView({behavior:'smooth', block:'start'});
 }
 const ligne = (gauche, droite, attrs='') => `<button class="ligne-l" ${attrs}>${gauche}<span class="d">${droite}</span></button>`;
-const bientot = (titre, texte, etape) => panneau(titre, `<p>${texte}</p><p class="p-meta">Cette partie arrive à l'<b>étape ${etape}</b> de Toile.</p>`);
 
 /* =========================================================
    QUIZ ET RÉVISIONS : QCM créés par les profs vérifiés (et l'admin).
@@ -2000,7 +1998,7 @@ const GUIDE = [
     <li><b>Bloquer</b> : vous ne verrez plus les publications l'un de l'autre.</li>
     <li>Respect de tous : pas de harcèlement, pas de contenu choquant, pas de copie du travail des autres.</li></ul>`],
   ['💰', 'Payer et gagner de l\'argent', `<ul>
-    <li>Pourboires sur tes bonnes publications, part de la cagnotte des créateurs, vente de cours pour les profs (70 %), défis, parrainage (100 FCFA).</li>
+    <li>Pourboires sur tes bonnes publications, vente de cours pour les profs (70 %), parrainage (100 FCFA). Les 3 meilleurs élèves du mois gagnent 30 jours de Premium.</li>
     <li>Paiements par <b>MTN MoMo ou Wave</b>, vérifiés par l'équipe Toile. Gains bloqués 7 jours, retrait à partir de 1 000 FCFA (menu ☰ → Mon portefeuille).</li>
     <li>Moins de 18 ans : l'argent va sur le numéro de ton parent ou tuteur.</li>
     <li><b>Aucun gain n'est promis</b> : il dépend de l'argent vraiment reçu. Méfie-toi de qui promet plus.</li></ul><button class="gros" data-menu="paiements">Voir la procédure de paiement</button>`]
@@ -2091,11 +2089,8 @@ async function actionMenu(k){
         <div class="liste">${tri.map(([e, n]) => ligne(`<span><b>${esc(e)}</b>${e === moi.etab ? '<small>Mon établissement</small>' : ''}</span>`, `${n} membre${n > 1 ? 's' : ''}`, `data-grp="${esc(e)}"`)).join('')}</div>`); break;
     }
     case 'messages': panneauMessages(); break;
-    case 'annonces': bientot('Petites annonces', 'Stages, ventes de matériel, cours de soutien…', 8); break;
-    case 'defis': bientot('Défis', 'Des défis sponsorisés avec une prime pour les meilleures publications.', 8); break;
     case 'paiements': panneauPaiements(); break;
     case 'portefeuille': panneauPortefeuille(); break;
-    case 'portefeuille-ancien': bientot('Mon portefeuille', 'Tes gains (pourboires, cagnotte, parrainage), bloqués 7 jours, puis retrait vers Orange Money, MTN, Wave ou Moov à partir de 1 000 FCFA.', 7); $('#fiche').insertAdjacentHTML('beforeend', '<button class="gros" data-menu="paiements">Comment se passent les paiements ?</button>'); break;
     case 'fiches': panneauCours(); break;
     case 'prof': panneauProf(); break;
     case 'premium': panneau('<span style="color:var(--or)">Toile Premium</span>', `<p>${moi.premium ? '<b style="color:var(--or)">Tu es Premium ✓</b> Merci de soutenir Toile !' : 'Soutiens Toile et brille sur la carte.'}</p><ul><li><b>Badge doré</b> sur ton profil</li><li><b>Bulle plus grande</b> sur la carte</li><li><b>Pas de publicité</b></li></ul><div class="recap"><div><span>Prix</span><b>500 FCFA / 30 jours</b></div></div><button class="btn-paie" style="margin-top:12px" data-act="premium">${moi.premium ? 'Prolonger de 30 jours' : 'Devenir Premium'} · 500 FCFA</button><p class="p-meta">Paiement par MTN MoMo ou Wave, vérifié par l'équipe Toile.</p>`); break;
@@ -2104,7 +2099,7 @@ async function actionMenu(k){
       const code = data?.code_parrainage || '';
       panneau('Parrainage', `<p>Invite tes amis avec ton code. Tu gagneras <b style="color:var(--or)">100 FCFA</b> pour chaque ami qui devient actif (5 publications et 7 jours d'activité).</p>
         <div class="code">${esc(code)}</div><button class="gros" data-copier="${esc(code)}">Copier mon code</button>
-        <p class="p-meta">Les gains de parrainage seront versés à partir de l'étape 7.</p>`); break;
+        <p class="p-meta">Ton ami entre ce code au moment de son inscription.</p>`); break;
     }
     case 'aide': guide(); break;
     case 'compte': location.href = 'index.html#compte'; break;
