@@ -2030,7 +2030,7 @@ const GUIDE = [
     <li><b>Bloquer</b> : vous ne verrez plus les publications l'un de l'autre.</li>
     <li>Respect de tous : pas de harcèlement, pas de contenu choquant, pas de copie du travail des autres.</li></ul>`],
   ['💰', 'Payer et gagner de l\'argent', `<ul>
-    <li>Pourboires sur tes bonnes publications, vente de cours pour les profs (70 %), parrainage (100 FCFA). Les 3 meilleurs élèves du mois gagnent 30 jours de Premium.</li>
+    <li>Pourboires sur tes bonnes publications, vente de cours pour les profs (70 %), parrainage (7 jours de Premium par ami actif). Les 3 meilleurs élèves du mois gagnent 30 jours de Premium.</li>
     <li>Paiements par <b>MTN MoMo ou Wave</b>, vérifiés par l'équipe Toile. Gains bloqués 7 jours, retrait à partir de 1 000 FCFA (menu ☰ → Mon portefeuille).</li>
     <li>Moins de 18 ans : l'argent va sur le numéro de ton parent ou tuteur.</li>
     <li><b>Aucun gain n'est promis</b> : il dépend de l'argent vraiment reçu. Méfie-toi de qui promet plus.</li></ul><button class="gros" data-menu="paiements">Voir la procédure de paiement</button>`]
@@ -2059,16 +2059,15 @@ function panneauPaiements(){
           <div><span>Pourboire</span><b>50, 100 ou 200 FCFA</b></div>
           <div><span>Premium</span><b>500 FCFA / mois</b></div>
           <div><span>Booster une publication</span><b>100 à 300 FCFA</b></div>
-          <div><span>Fiche ou corrigé</span><b>100 à 5 000 FCFA</b></div>
+          <div><span>Cours d'un prof</span><b>200 à 5 000 FCFA</b></div>
         </div>
       </details>
       <details><summary><span>💰</span>Être payé</summary>
         <div class="recap" style="margin:4px 0 8px">
           <div><span>Pourboire reçu</span><b>tu gardes 85 %</b></div>
-          <div><span>Fiche vendue</span><b>tu gardes 70 %</b></div>
-          <div><span>Cagnotte des créateurs</span><b>40 % de la pub</b></div>
-          <div><span>Ami parrainé et actif</span><b>100 FCFA</b></div>
-          <div><span>Défi gagné</span><b>la prime du défi</b></div>
+          <div><span>Cours vendu (profs)</span><b>tu gardes 70 %</b></div>
+          <div><span>Ami parrainé et actif</span><b>7 jours de Premium</b></div>
+          <div><span>Top 3 du mois</span><b>30 jours de Premium</b></div>
         </div>
         ${etapesPaie([
           ['L\'argent arrive dans ton portefeuille', 'Menu ☰ → Mon portefeuille. Tu vois chaque gain avec sa date.'],
@@ -2128,11 +2127,17 @@ async function actionMenu(k){
     case 'prof': panneauProf(); break;
     case 'premium': panneau('<span style="color:var(--or)">Toile Premium</span>', `<p>${moi.premium ? '<b style="color:var(--or)">Tu es Premium ✓</b> Merci de soutenir Toile !' : 'Soutiens Toile et brille sur la carte.'}</p><ul><li><b>Badge doré</b> sur ton profil</li><li><b>Bulle plus grande</b> sur la carte</li><li><b>Pas de publicité</b></li></ul><div class="recap"><div><span>Prix</span><b>500 FCFA / 30 jours</b></div></div><button class="btn-paie" style="margin-top:12px" data-act="premium">${moi.premium ? 'Prolonger de 30 jours' : 'Devenir Premium'} · 500 FCFA</button><p class="p-meta">Paiement par MTN MoMo ou Wave, vérifié par l'équipe Toile.</p>`); break;
     case 'parrainage': {
-      const { data } = await sb.from('profils').select('code_parrainage').eq('id', MOI).maybeSingle();
+      const [{ data }, { data: fl }] = await Promise.all([
+        sb.from('profils').select('code_parrainage').eq('id', MOI).maybeSingle(), sb.rpc('mes_filleuls')]);
       const code = data?.code_parrainage || '';
-      panneau('Parrainage', `<p>Invite tes amis avec ton code. Tu gagneras <b style="color:var(--or)">100 FCFA</b> pour chaque ami qui devient actif (5 publications et 7 jours d'activité).</p>
+      const ok = b => b ? '<span style="color:var(--vert)">✓</span>' : '<span style="color:var(--mute)">○</span>';
+      panneau('Parrainage', `<p>Invite tes amis avec ton code. Tu gagnes <b style="color:var(--or)">7 jours de Toile Premium</b> pour chaque ami qui devient actif.</p>
         <div class="code">${esc(code)}</div><button class="gros" data-copier="${esc(code)}">Copier mon code</button>
-        <p class="p-meta">Ton ami entre ce code au moment de son inscription.</p>`); break;
+        <p class="p-meta">Ton ami entre ce code au moment de son inscription. Il devient <b>actif</b> quand son numéro est vérifié, qu'il a publié 5 fois et que son compte a 7 jours. Toile vérifie chaque nuit. 5 récompenses par mois au plus.</p>
+        <h4 style="margin:12px 0 4px">Mes filleuls</h4>
+        <div class="liste">${(fl || []).map(f => ligne(`<span><b>${esc(f.nom)}</b><small>${ok(f.numero_ok)} numéro vérifié · ${ok(f.nb_pubs >= 5)} ${Math.min(f.nb_pubs, 5)}/5 publications · ${ok(f.jours >= 7)} ${Math.min(f.jours, 7)}/7 jours</small></span>`,
+          f.statut === 'valide' ? '<span style="color:var(--or)">+7 jours Premium ✓</span>' : f.statut === 'annule' ? 'Annulé' : 'En cours')).join('')
+          || '<p class="p-meta">Personne ne s\'est encore inscrit avec ton code.</p>'}</div>`); break;
     }
     case 'aide': guide(); break;
     case 'compte': location.href = 'index.html#compte'; break;
