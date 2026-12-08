@@ -312,6 +312,8 @@ h4{margin:16px 0 8px;font-size:14px;color:var(--mute);font-weight:600}
         <button class="publier" type="submit">Publier</button>
       </div>
     </form>
+    <h4 id="amisTitre" hidden>Amis de tes amis</h4>
+    <div class="top" id="amis" hidden></div>
     <h4>Meilleurs élèves du mois</h4>
     <div class="top" id="top"></div>
     <h4>Fil récent</h4>
@@ -867,6 +869,7 @@ function ouvrir(n, discret){
     const rang = top3.indexOf(p.id), recus = mes.reduce((s, x) => s + x.likes, 0);
     f.innerHTML = `<div class="f-tete">${avatar(p,'big')}<div><h3 id="ftitre">${esc(p.nom)}</h3><p>${esc(p.fil)}${p.classe ? ' · ' + esc(p.classe) : ''}${p.etab ? '<br>' + esc(p.etab) : ''}</p></div><button class="fermer" data-act="fermer" aria-label="Fermer">×</button></div>
       <div class="badges">${p.role === 'prof' ? '<span class="badge v">✓ Prof vérifié</span>' : ''}${p.premium ? '<span class="badge">Premium</span>' : ''}${rang >= 0 ? `<span class="badge">♛ Top ${rang+1} du mois</span>` : ''}${suivis.has(p.id) ? '<span class="badge v">Dans ton réseau</span>' : ''}</div>
+      ${p.id !== MOI && enCommun(p.id).length ? `<p class="p-meta" style="margin:4px 0 8px">👥 ${nbCommun(enCommun(p.id).length)} : ${quiVia(enCommun(p.id))}</p>` : ''}
       <div class="stats"><div><b>${mes.length}</b><span>publications</span></div><div><b>${abonnes[p.id] || 0}</b><span>abonnés</span></div><div><b>${recus}</b><span>j'aime reçus</span></div></div>
       ${p.id === MOI ? `<label class="gros" style="display:grid;place-items:center;cursor:pointer">${p.photo ? 'Changer ma photo' : 'Ajouter ma photo'}<input type="file" accept="image/*" id="maPhoto" hidden></label>
          <p class="p-meta">C'est ton profil. Ta photo remplace tes initiales sur la carte. Publie dans « Quoi de neuf ? » pour faire grandir ta toile.</p>`
@@ -906,7 +909,7 @@ function rendreFil(){
     return `<button data-act="personne" data-id="${id}"><b><span style="color:var(--or)">♛</span> ${esc(p.nom)}</b>${esc(p.fil)}<br><em>${i+1}<sup>${i ? 'e' : 'er'}</sup> · ${p.score} pts</em></button>`; }).join('')
     || `<p class="p-meta" style="margin:0">La couronne ♛ récompense l'étude : défi du jour, « Mes erreurs », quiz, meilleures réponses et aide aux autres. Il faut au moins ${SEUIL_COURONNE} points ce mois-ci. 🏆 Le 1<sup>er</sup> du mois, les 3 couronnés gagnent 30 jours de Premium.</p>`;
 }
-function toutRafraichir(){ classement(); if (!document.activeElement?.closest('form[data-rep]')) rendreFil(); rafraichirFiche(); }
+function toutRafraichir(){ classement(); rendreAmis(); if (!document.activeElement?.closest('form[data-rep]')) rendreFil(); rafraichirFiche(); }
 
 /* =========================================================
    ACTIONS : j'aime, répondre, suivre, bloquer, signaler…
@@ -973,7 +976,7 @@ document.addEventListener('click', async e => {
       ? await sb.from('suivis').insert({ suiveur_id: MOI, suivi_id: id })
       : await sb.from('suivis').delete().eq('suiveur_id', MOI).eq('suivi_id', id);
     if (error && !/duplicate/i.test(error.message)){ ajoute ? suivis.delete(id) : suivis.add(id); abonnes[id] += ajoute ? -1 : 1; ajoute ? PAIRES.delete(MOI + '|' + id) : PAIRES.add(MOI + '|' + id); majFilsSuivi(); toutRafraichir(); return toast(phrase(error)); }
-    return toast(ajoute ? 'Tu suis ' + P[id].nom + '. Un fil vous relie sur la carte.' : 'Tu ne suis plus ' + P[id].nom + '.');
+    return toast(ajoute ? (PAIRES.has(id + '|' + MOI) ? '🤝 ' + P[id].nom + ' et toi êtes maintenant amis : vous pouvez vous écrire.' : 'Tu suis ' + P[id].nom + '. Un fil vous relie sur la carte.') : 'Tu ne suis plus ' + P[id].nom + '.');
   }
   if (act === 'bloquer'){
     if (!confirm('Bloquer ' + P[id].nom + ' ? Vous ne verrez plus les publications l\'un de l\'autre.')) return;
@@ -1392,7 +1395,7 @@ const IC = {
   prof:'<path d="M2 9l10-5 10 5-10 5ZM6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5"/>'
 };
 const MENU = [
-  ['Explorer', [['carte','La carte'], ['fil','Fil récent'], ['reseau','Mon réseau'], ['profil','Mon profil'], ['classement','Classement']]],
+  ['Explorer', [['carte','La carte'], ['fil','Fil récent'], ['reseau','Mon réseau'], ['amis','Amis de mes amis'], ['profil','Mon profil'], ['classement','Classement']]],
   ['Étudier', [['defijour','Défi du jour'], ['erreurs','Mes erreurs'], ['quiz','Quiz et révisions']]],
   ['Ensemble', [['messages','Messages'], ['groupes','Groupes']]],
   ['Gagner', [['paiements','Payer et être payé'], ['portefeuille','Mon portefeuille'], ['fiches','Cours des profs'], ['prof','Espace prof'], ['parrainage','Parrainage']]],
@@ -1400,6 +1403,7 @@ const MENU = [
   ['Réglages', [['compte','Mon compte'], ['theme','Thème'], ['aide','Comment ça marche ?'], ['sortir','Se déconnecter']]]
 ];
 IC.compte = IC.profil;
+IC.amis = '<circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2 20a6 6 0 0 1 12 0M14.5 20a5 5 0 0 1 7.5-4.3"/>';
 IC.admin = '<path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6Z"/><path d="m9 12 2 2 4-4"/>';
 IC.paiements = '<rect x="2" y="6" width="20" height="13" rx="3"/><path d="M2 10h20M6 15h4"/>';
 let menuActif = 'carte';
@@ -1804,6 +1808,34 @@ document.addEventListener('submit', e => { if (e.target.matches('form[data-defi]
 let MSGS = [], convAvec = null;
 const nbNonLus = () => MSGS.filter(m => m.a_id === MOI && !m.lu && !bloques.has(m.de_id)).length;
 const mutuel = id => PAIRES.has(MOI + '|' + id) && PAIRES.has(id + '|' + MOI);
+/* AMIS DE MES AMIS : un ami = on se suit tous les deux. Toile PROPOSE les amis de mes amis ;
+   c'est l'élève qui choisit de suivre (rien d'automatique : un inconnu ne peut pas écrire à un mineur). */
+const amisDe = id => PERS.filter(p => p.id !== id && PAIRES.has(id + '|' + p.id) && PAIRES.has(p.id + '|' + id)).map(p => p.id);
+function enCommun(id){ const a = new Set(amisDe(MOI)); return amisDe(id).filter(x => a.has(x)); }
+function suggestionsAmis(){
+  const compte = {};
+  amisDe(MOI).forEach(a => amisDe(a).forEach(x => { if (x !== MOI && !suivis.has(x) && !bloques.has(x) && P[x]) (compte[x] = compte[x] || []).push(a); }));
+  return Object.entries(compte).map(([id, via]) => ({ id, via }))
+    .sort((a, b) => b.via.length - a.via.length || (abonnes[b.id] || 0) - (abonnes[a.id] || 0));
+}
+const quiVia = via => via.slice(0, 2).map(v => esc(P[v].nom.split(' ')[0])).join(', ') + (via.length > 2 ? '…' : '');
+const nbCommun = n => n + ' ami' + (n > 1 ? 's' : '') + ' en commun';
+function rendreAmis(){
+  const sg = suggestionsAmis().slice(0, 3), z = $('#amis'); if (!z) return;
+  z.hidden = $('#amisTitre').hidden = !sg.length;
+  z.innerHTML = sg.map(x => { const p = P[x.id];
+    return `<button data-act="personne" data-id="${p.id}"><b>${esc(p.nom)}</b>${esc(p.fil)}<br><em>${nbCommun(x.via.length)} : ${quiVia(x.via)}</em></button>`; }).join('');
+}
+function panneauAmis(){
+  menuActif = 'amis';
+  const sg = suggestionsAmis();
+  const retour = PERS.filter(p => p.id !== MOI && PAIRES.has(p.id + '|' + MOI) && !suivis.has(p.id) && !bloques.has(p.id));
+  panneau('Amis de mes amis', `<p class="p-meta">Un <b>ami</b>, c'est quelqu'un que tu suis et qui te suit. Toile te propose les amis de tes amis : touche une personne, puis <b>Suivre</b>. Si elle te suit aussi, vous devenez amis et vous pouvez vous écrire.</p>
+    ${retour.length ? `<h4 style="margin:12px 0 4px">Ils te suivent déjà</h4><div class="liste">${retour.map(p => ligne(`${pastille(p)}<span><b>${esc(p.nom)}</b><small>${esc(p.fil)}</small></span>`, 'Suis-le en retour', `data-act="personne" data-id="${p.id}"`)).join('')}</div>` : ''}
+    <h4 style="margin:12px 0 4px">Amis de tes amis</h4>
+    <div class="liste">${sg.map(x => { const p = P[x.id]; return ligne(`${pastille(p)}<span><b>${esc(p.nom)}</b><small>${esc(p.fil)} · via ${quiVia(x.via)}</small></span>`, nbCommun(x.via.length), `data-act="personne" data-id="${p.id}"`); }).join('')
+      || `<p class="p-meta">${amisDe(MOI).length ? 'Tes amis n\'ont pas encore d\'autres amis que toi. Reviens plus tard !' : 'Tu n\'as pas encore d\'ami. Suis des élèves de ta classe : quand ils te suivent en retour, leurs amis apparaîtront ici.'}</p>`}</div>`);
+}
 const peutEcrire = id => id !== MOI && !bloques.has(id) && (mutuel(id) || P[MOI]?.role === 'admin' || MSGS.some(m => m.de_id === id && m.a_id === MOI));
 function majPastille(){ $('#menuBtn').classList.toggle('a-msg', nbNonLus() > 0); }
 async function chargerMessages(){
@@ -2078,6 +2110,7 @@ async function actionMenu(k){
       montre.reseau = true; document.querySelector('.chip[data-f=reseau]').setAttribute('aria-pressed', 'true');
       fermer(); setTimeout(() => toutVoir(true), 50); toast(suivis.size ? 'Seulement toi et les personnes que tu suis.' : 'Tu ne suis personne pour l\'instant : touche une bulle, puis « Suivre ».'); break;
     case 'profil': ouvrir(byId.get('P:'+MOI)); break;
+    case 'amis': panneauAmis(); break;
     case 'defijour': panneauDefi(); break;
     case 'erreurs': panneauErreurs(); break;
     case 'quiz': panneauQuiz(); break;
