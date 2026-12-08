@@ -219,7 +219,7 @@ async function signal(){
 /* ================= ARGENT (paiements manuels MTN / Wave) ================= */
 const fcfa = n => Math.round(n).toLocaleString('fr-FR').replace(/[\u202f\u00a0]/g, ' ') + ' FCFA';
 const OPN = { mtn: 'MTN MoMo', wave: 'Wave', orange: 'Orange Money', moov: 'Moov Money' };
-const TYP = { premium: 'Premium (30 jours)', boost: 'Boost', pourboire: 'Soutien (pourboire)', cours: 'Achat de cours' };
+const TYP = { premium: 'Premium (30 jours)', boost: 'Boost', pourboire: 'Soutien (pourboire)', cours: 'Achat de cours', repetiteur: 'Répétiteur : mise en relation', vedette: 'Répétiteur en vedette (30 jours)' };
 async function argent(){
   const [{ data: c, error }, { data: PA }, { data: RE }, { data: RG }] = await Promise.all([
     sb.rpc('admin_argent'),

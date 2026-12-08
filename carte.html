@@ -124,6 +124,10 @@ h4{margin:16px 0 8px;font-size:14px;color:var(--mute);font-weight:600}
 .cr-wm{position:absolute;inset:-40%;display:flex;flex-wrap:wrap;gap:26px 30px;align-content:center;transform:rotate(-28deg);pointer-events:none;color:#6d28d9;opacity:.1;font-weight:800;font-size:13px;white-space:nowrap}
 .cr-avis{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--pan2);border-radius:12px;padding:8px 12px;margin:10px 0}
 .cr-avis button{background:none;border:0;font-size:26px;color:var(--mute);min-width:40px;min-height:40px;cursor:pointer}.cr-avis button[aria-pressed=true]{color:var(--or)}
+.filtres-rep{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px}.filtres-rep .qz-in{margin-top:0}
+.chips-c{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.chip-c{display:inline-flex;align-items:center;gap:6px;background:var(--pan2);border:1px solid var(--ligne);border-radius:99px;padding:6px 12px;font-size:14px;cursor:pointer}
+.chip-c input{accent-color:var(--vio)}
 .mp-info{font-size:12px;color:var(--mute);background:var(--pan2);border-radius:10px;padding:6px 10px;margin:4px 0 8px}
 .mp-sig{background:none;border:0;color:inherit;text-decoration:underline;font:inherit;padding:0;cursor:pointer}
 .qz-c[data-act]{width:100%;border:0;color:inherit;font:inherit;text-align:left}
@@ -367,7 +371,8 @@ function phrase(err){
     MINIMUM: 'Le retrait minimum est de 1 000 FCFA.', SOLDE: "Tu n'as pas assez d'argent disponible.",
     RETRAIT_EN_COURS: 'Tu as déjà un retrait en attente.',
     COURS_INDISPONIBLE: "Ce cours n'est plus en vente.", TON_COURS: "C'est ton propre cours.", DEJA_ACHETE: 'Tu as déjà acheté ce cours.',
-    ACHAT_EN_COURS: 'Ton paiement pour ce cours est déjà en vérification.' };
+    ACHAT_EN_COURS: 'Ce paiement est déjà en vérification.',
+    DEMANDE_INVALIDE: "Cette demande n'est plus à payer.", PAS_REPETITEUR: "Crée d'abord ton profil de répétiteur." };
   for (const k in ERR_PAIE) if (m.includes(k)) return ERR_PAIE[k];
   if (m.includes('TROP_PAR_JOUR')) return "Tu as beaucoup publié aujourd'hui. Reviens demain.";
   if (/fetch|network|Failed/i.test(m)) return 'Pas de connexion Internet. Réessaie.';
@@ -1247,7 +1252,7 @@ async function envoyerRetrait(){
 /* ---------- Mon portefeuille (vraies données) ---------- */
 const ST_PAIE = { en_attente: ['En vérification', 'st-att'], reussi: ['Validé ✓', 'st-ok'], echoue: ['Refusé', 'st-ko'], annule: ['Annulé', 'st-ko'] };
 const ST_RET = { demande: ['En attente', 'st-att'], valide: ['En cours', 'st-att'], envoye: ['Envoyé ✓', 'st-ok'], echoue: ['Échoué', 'st-ko'], refuse: ['Refusé', 'st-ko'] };
-const TYPE_PAIE = { premium: 'Premium', boost: 'Boost', pourboire: 'Soutien donné', cours: 'Cours acheté' };
+const TYPE_PAIE = { premium: 'Premium', boost: 'Boost', pourboire: 'Soutien donné', cours: 'Cours acheté', repetiteur: 'Répétiteur (mise en relation)', vedette: 'Répétiteur en vedette' };
 const SRC_GAIN = { pourboire: 'Soutien reçu', cagnotte: 'Cagnotte', fiche: 'Fiche vendue', cours: 'Cours vendu', defi: 'Défi', parrainage: 'Parrainage' };
 const jourCourt = d => new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 async function panneauPortefeuille(){
@@ -1397,12 +1402,13 @@ const IC = {
 const MENU = [
   ['Explorer', [['carte','La carte'], ['fil','Fil récent'], ['reseau','Mon réseau'], ['amis','Amis de mes amis'], ['profil','Mon profil'], ['classement','Classement']]],
   ['Étudier', [['defijour','Défi du jour'], ['erreurs','Mes erreurs'], ['quiz','Quiz et révisions']]],
-  ['Ensemble', [['messages','Messages'], ['groupes','Groupes']]],
+  ['Ensemble', [['messages','Messages'], ['groupes','Groupes'], ['repetiteur','Trouver un répétiteur']]],
   ['Gagner', [['paiements','Payer et être payé'], ['portefeuille','Mon portefeuille'], ['fiches','Cours des profs'], ['prof','Espace prof'], ['parrainage','Parrainage']]],
   ['', [['premium','Toile Premium']]],
   ['Réglages', [['compte','Mon compte'], ['theme','Thème'], ['aide','Comment ça marche ?'], ['sortir','Se déconnecter']]]
 ];
 IC.compte = IC.profil;
+IC.repetiteur = '<path d="M2 9l10-5 10 5-10 5Z"/><path d="M6 11v5c2 2 10 2 12 0v-5"/><path d="M22 9v6"/>';
 IC.amis = '<circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2 20a6 6 0 0 1 12 0M14.5 20a5 5 0 0 1 7.5-4.3"/>';
 IC.admin = '<path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6Z"/><path d="m9 12 2 2 4-4"/>';
 IC.paiements = '<rect x="2" y="6" width="20" height="13" rx="3"/><path d="M2 10h20M6 15h4"/>';
@@ -1718,6 +1724,213 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('input', e => { if (e.target.matches('form[data-creer-cours] [name=prix]')){ const p = Number(e.target.value) || 0; const t = $('#cr-part'); if (t) t.textContent = `Tu touches ${fcfa(partProf(p))} par vente.`; } });
 document.addEventListener('submit', e => { if (e.target.matches('form[data-creer-cours]')){ e.preventDefault(); envoyerCours(e.target); } });
+
+/* =========================================================
+   TROUVER UN RÉPÉTITEUR : un prof vérifié propose des cours à domicile.
+   L'élève paie 1 000 FCFA de mise en relation ; si le répétiteur accepte, les numéros
+   sont débloqués (élève mineur : le répétiteur reçoit le numéro du PARENT).
+   ========================================================= */
+const MATIERES_REP = ['Maths','Français','Anglais','Physique-Chimie','SVT','Histoire-Géographie','Philosophie','Espagnol','Allemand','Électricité','Mécanique','Comptabilité','Informatique'];
+const COMMUNES_REP = ['Abobo','Adjamé','Anyama','Attécoubé','Bingerville','Cocody','Koumassi','Marcory','Plateau','Port-Bouët','Songon','Treichville','Yopougon','Alépé','Bouaké','Yamoussoukro','San-Pédro','Daloa','Korhogo','Man','Gagnoa','Abengourou','Divo','Grand-Bassam'];
+const ETAT_DEM = { a_payer: ['À payer', 'var(--or)'], envoyee: ['Envoyée, en attente de réponse', 'var(--vio2)'], acceptee: ['Acceptée ✓', 'var(--vert)'],
+  refusee: ['Refusée', 'var(--rose)'], reportee: ['Refusée (crédit utilisé)', 'var(--mute)'], annulee: ['Annulée', 'var(--mute)'] };
+const ERR_REP = { RESERVE_PROF: 'Seuls les profs vérifiés peuvent être répétiteurs.', TARIF: 'Le tarif doit être entre 2 000 et 100 000 FCFA par mois.',
+  MATIERES: 'Choisis de 1 à 6 matières.', TEXTE_INTERDIT: 'Ton texte contient un numéro, un lien ou un mot interdit.',
+  SOI_MEME: 'Tu ne peux pas te choisir toi-même.', REP_INDISPONIBLE: "Ce répétiteur n'est plus disponible.",
+  MESSAGE_COURT: 'Écris un message d\'au moins 10 caractères.', DEJA_DEMANDE: 'Tu as déjà une demande en cours avec ce répétiteur.',
+  TROP_DE_DEMANDES: 'Tu as déjà 3 demandes à payer. Paie-les ou annule-les d\'abord.', IMPOSSIBLE: 'Action impossible (la demande a changé).',
+  PAS_DE_COURS: 'Tu pourras noter ce répétiteur quand il aura accepté ta demande.', DEMANDE_INVALIDE: "Cette demande n'est plus à payer.",
+  PAS_REPETITEUR: "Crée d'abord ton profil de répétiteur." };
+const phraseRep = err => { const m = String(err?.message || ''); for (const k in ERR_REP) if (m.includes(k)) return ERR_REP[k]; return phrase(err); };
+const vedette = r => r.vedette_jusqua && new Date(r.vedette_jusqua) > new Date();
+const etoilesRep = r => r.nb_avis ? `<span style="color:var(--or)">★ ${(r.note_total / r.nb_avis).toFixed(1).replace('.', ',')}</span> (${r.nb_avis} avis)` : 'Nouveau';
+const nomDe = id => esc(P[id]?.nom || 'Un membre');
+let repFiltre = { c: '', m: '' }, REPS = [], repOuvert = null;
+
+async function panneauRep(){
+  menuActif = 'repetiteur';
+  panneau('Trouver un répétiteur', '<p class="p-meta">Chargement…</p>');
+  const [{ data: rs, error }, { data: dm }] = await Promise.all([
+    sb.from('repetiteurs').select('*').eq('actif', true).limit(500),
+    sb.from('demandes_rep').select('*').eq('eleve_id', MOI).order('cree_le', { ascending: false }).limit(30)]);
+  if (menuActif !== 'repetiteur') return;
+  if (error) return panneau('Trouver un répétiteur', `<p class="p-meta">${esc(phrase(error))}</p>`);
+  REPS = (rs || []).filter(r => P[r.profil_id] && !bloques.has(r.profil_id));
+  const communes = [...new Set(REPS.map(r => r.commune))].sort((a, b) => a.localeCompare(b, 'fr'));
+  const matieres = [...new Set(REPS.flatMap(r => r.matieres))].sort((a, b) => a.localeCompare(b, 'fr'));
+  const vus = REPS.filter(r => (!repFiltre.c || r.commune === repFiltre.c) && (!repFiltre.m || r.matieres.includes(repFiltre.m)))
+    .sort((a, b) => vedette(b) - vedette(a) || (b.nb_avis ? b.note_total / b.nb_avis : 0) - (a.nb_avis ? a.note_total / a.nb_avis : 0));
+  const mes = (dm || []).filter(d => d.statut !== 'annulee' && d.statut !== 'reportee');
+  const prof = P[MOI].role === 'prof' || P[MOI].role === 'admin';
+  panneau('Trouver un répétiteur', `<p class="p-meta">Des <b>profs vérifiés par Toile</b> qui donnent des cours à domicile. Tu paies <b>1 000 FCFA</b> une seule fois pour contacter un répétiteur. S'il refuse, ta demande suivante est gratuite. Le cours se paie ensuite directement au répétiteur.</p>
+    ${prof ? '<div class="liens-mod"><button data-rep="mon-profil">🎓 Mon profil de répétiteur et mes demandes →</button></div>' : ''}
+    ${mes.length ? `<h4 style="margin:12px 0 4px">Mes demandes</h4><div class="liste">${mes.map(d => ligne(`<span><b>${nomDe(d.repetiteur_id)}</b><small>${esc(d.matiere)} · ${new Date(d.cree_le).toLocaleDateString('fr-FR')}</small></span>`,
+      `<span style="color:${ETAT_DEM[d.statut][1]}">${ETAT_DEM[d.statut][0]}</span>`, `data-rep="demande" data-id="${d.id}"`)).join('')}</div>` : ''}
+    <h4 style="margin:12px 0 4px">Répétiteurs</h4>
+    <div class="filtres-rep"><select data-repf="c" class="qz-in" aria-label="Commune"><option value="">Toutes les communes</option>${communes.map(c => `<option ${c === repFiltre.c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+      <select data-repf="m" class="qz-in" aria-label="Matière"><option value="">Toutes les matières</option>${matieres.map(m => `<option ${m === repFiltre.m ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></div>
+    <div class="liste">${vus.map(r => { const p = P[r.profil_id];
+      return ligne(`${pastille(p)}<span><b>${esc(p.nom)}</b>${vedette(r) ? ' <small style="display:inline;color:var(--or)">★ En vedette</small>' : ''}<small>${r.matieres.map(esc).join(', ')} · ${esc(r.commune)}</small><small>${etoilesRep(r)}</small></span>`,
+        `<b style="color:var(--vert)">${fcfa(r.tarif_mois)}</b><small style="display:block">/ mois</small>`, `data-rep="ouvrir" data-id="${r.profil_id}"`); }).join('')
+      || `<p class="p-meta">${REPS.length ? 'Aucun répétiteur pour ce choix. Essaie une autre commune ou une autre matière.' : 'Pas encore de répétiteur sur Toile. Les profs vérifiés vont bientôt s\'inscrire.'}</p>`}</div>`);
+}
+
+async function ouvrirRep(id){
+  const r = REPS.find(x => x.profil_id === id) || (await sb.from('repetiteurs').select('*').eq('profil_id', id).maybeSingle()).data;
+  if (!r || !P[id]) return toast(ERR_REP.REP_INDISPONIBLE);
+  repOuvert = r;
+  const p = P[id];
+  const [{ data: av }, { data: dm }] = await Promise.all([
+    sb.from('avis_rep').select('eleve_id, note, texte, cree_le').eq('repetiteur_id', id).order('cree_le', { ascending: false }).limit(20),
+    sb.from('demandes_rep').select('id, statut').eq('eleve_id', MOI).eq('repetiteur_id', id).in('statut', ['a_payer', 'envoyee', 'acceptee']).limit(1)]);
+  const encours = (dm || [])[0];
+  panneau(esc(p.nom), `<p class="p-meta"><span class="badge v">✓ Prof vérifié par Toile</span>${vedette(r) ? ' <span class="badge">★ En vedette</span>' : ''}</p>
+    <div class="recap"><div><span>Matières</span><b>${r.matieres.map(esc).join(', ')}</b></div>${r.niveaux.length ? `<div><span>Niveaux</span><b>${r.niveaux.map(n => esc(NIVEAUX[n] || n)).join(', ')}</b></div>` : ''}
+      <div><span>Commune</span><b>${esc(r.commune)}${r.ville && r.ville !== r.commune ? ', ' + esc(r.ville) : ''}</b></div><div><span>Tarif</span><b>${fcfa(r.tarif_mois)} / mois</b></div>
+      <div><span>Téléphone</span><b>🔒 caché</b></div></div>
+    ${r.presentation ? `<p>${esc(r.presentation)}</p>` : ''}
+    <p class="p-meta">${etoilesRep(r)}</p>
+    ${id === MOI ? '' : encours ? `<button class="gros" data-rep="demande" data-id="${encours.id}">Voir ma demande</button>`
+      : `<button class="gros" data-rep="contacter">Contacter ce répétiteur · 1 000 FCFA</button><p class="p-meta" style="text-align:center">Payé une seule fois. S'il refuse, ta demande suivante est gratuite.</p>`}
+    ${(av || []).length ? `<h4 style="margin:12px 0 4px">Avis des élèves</h4>${av.map(a => `<div class="recap" style="margin:6px 0"><div><span><b>${nomDe(a.eleve_id)}</b></span><b style="color:var(--or)">${'★'.repeat(a.note)}${'☆'.repeat(5 - a.note)}</b></div>${a.texte ? `<p style="margin:4px 0 0">${esc(a.texte)}</p>` : ''}</div>`).join('')}` : ''}
+    <div class="liens-mod"><button data-rep="liste">← Tous les répétiteurs</button>${id !== MOI ? `<button data-act="signaler-profil" data-id="${id}">Signaler</button>` : ''}</div>`);
+}
+
+function formDemande(){
+  const r = repOuvert; if (!r) return;
+  panneau('Demande à ' + nomDe(r.profil_id), `<p class="p-meta">Le répétiteur lira ta demande. S'il accepte, vous recevez chacun le numéro de l'autre${P[MOI] ? '. <b>Si tu as moins de 18 ans</b>, c\'est le numéro de ton parent qui lui est donné' : ''}.</p>
+    <form data-demande-rep>
+      <select name="matiere" class="qz-in">${r.matieres.map(m => `<option>${esc(m)}</option>`).join('')}</select>
+      <input name="classe" class="qz-in" maxlength="30" placeholder="Ta classe (ex. 4e, Terminale D)" value="${esc(P[MOI].classe || '')}">
+      <textarea name="message" class="qz-in" rows="4" maxlength="500" minlength="10" required placeholder="Tes difficultés, ton quartier, les jours qui t'arrangent… (pas de numéro de téléphone ici)"></textarea>
+      <button type="submit" class="gros">Continuer</button>
+    </form>
+    <div class="liens-mod"><button data-rep="ouvrir" data-id="${r.profil_id}">← Retour</button></div>`);
+}
+async function envoyerDemande(f){
+  const r = repOuvert; if (!r) return;
+  const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
+  const { data, error } = await sb.rpc('demander_repetiteur', { p_rep: r.profil_id, p_matiere: f.elements.matiere.value,
+    p_classe: f.elements.classe.value.trim(), p_message: f.elements.message.value.trim() });
+  btn.disabled = false;
+  if (error) return toast(phraseRep(error));
+  if (data.gratuite){ toast('Demande envoyée gratuitement (ton crédit de 1 000 FCFA a servi).'); return ouvrirDemande(data.id); }
+  payerDemande(data.id);
+}
+function payerDemande(id){
+  const r = repOuvert;
+  ouvrirPaiement({ type: 'repetiteur', objet: id, montants: [1000], titre: 'Contacter un répétiteur',
+    desc: r ? 'Mise en relation avec ' + nomDe(r.profil_id) : 'Mise en relation avec un répétiteur',
+    recap: () => '<div><span>Mise en relation (une seule fois)</span><b>1 000 FCFA</b></div><div><span>S\'il refuse</span><b>ta demande suivante est gratuite</b></div>',
+    apres: 'Ta demande partira chez le répétiteur dès la validation.' });
+}
+
+async function ouvrirDemande(id){
+  panneau('Ma demande', '<p class="p-meta">Chargement…</p>');
+  const [{ data: d }, { data: pa }] = await Promise.all([
+    sb.from('demandes_rep').select('*').eq('id', id).maybeSingle(),
+    sb.from('paiements').select('id').eq('profil_id', MOI).eq('type', 'repetiteur').eq('objet_id', id).eq('statut', 'en_attente').limit(1)]);
+  if (!d) return panneau('Ma demande', '<p class="p-meta">Demande introuvable.</p>');
+  const moiEleve = d.eleve_id === MOI, autre = moiEleve ? d.repetiteur_id : d.eleve_id;
+  let contact = '';
+  if (d.statut === 'acceptee'){
+    const { data: c } = await sb.rpc('contact_demande_rep', { p_id: d.id });
+    if (c) contact = `<div class="recap" style="border:1px solid var(--vert)"><div><span>${c.parent ? 'Parent de ' + esc(c.eleve) + ' : ' + esc(c.nom) : esc(c.nom)}</span><b class="paie-num" style="font-size:20px">${telJoli(String(c.telephone || '').slice(-10))}</b></div></div>
+      <button class="annuler" style="width:100%;margin-top:8px" data-copier="${esc(String(c.telephone || '').slice(-10))}">Copier le numéro</button>
+      <p class="p-meta">${moiEleve ? 'Appelle le répétiteur (ou demande à ton parent de le faire) pour fixer un cours d\'essai. Le tarif se paie directement au répétiteur.' : (c.parent ? 'L\'élève est mineur : appelle son <b>parent</b> pour fixer le premier cours.' : 'Appelle l\'élève pour fixer le premier cours.')}</p>`;
+  }
+  const attente = (pa || []).length > 0;
+  panneau(moiEleve ? 'Ma demande à ' + nomDe(autre) : 'Demande de ' + nomDe(autre), `<p class="p-meta">${esc(d.matiere)}${d.classe ? ' · ' + esc(d.classe) : ''} · ${new Date(d.cree_le).toLocaleDateString('fr-FR')}</p>
+    <p class="etat" style="color:${ETAT_DEM[d.statut][1]}"><b>${ETAT_DEM[d.statut][0]}</b></p>
+    <div class="recap"><p style="margin:0">${esc(d.message)}</p></div>
+    ${contact}
+    ${moiEleve && d.statut === 'a_payer' ? (attente ? '<p class="etat" style="color:var(--or)">⏳ Ton paiement est en vérification. La demande partira juste après.</p>'
+      : `<button class="gros" data-rep="payer" data-id="${d.id}">Payer 1 000 FCFA</button><div class="liens-mod"><button data-rep="annuler" data-id="${d.id}">Annuler la demande</button></div>`) : ''}
+    ${moiEleve && d.statut === 'refusee' ? '<p class="p-meta">Ce répétiteur n\'est pas disponible. <b>Tes 1 000 FCFA restent valables</b> : choisis un autre répétiteur, ta prochaine demande sera gratuite.</p><button class="gros" data-rep="liste">Choisir un autre répétiteur</button>' : ''}
+    ${!moiEleve && d.statut === 'envoyee' ? `<button class="gros" data-rep="accepter" data-id="${d.id}">✓ Accepter</button><button class="gros" data-rep="refuser" data-id="${d.id}" style="background:var(--pan2);color:var(--rose);margin-top:8px">Refuser</button>` : ''}
+    ${moiEleve && d.statut === 'acceptee' ? `<form data-avis-rep="${d.repetiteur_id}" class="recap" style="margin-top:10px"><b>Ton avis sur ce répétiteur</b>
+      <div class="cr-avis" style="margin:6px 0">${[1,2,3,4,5].map(n => `<button type="button" data-note="${n}" aria-label="${n} étoile${n > 1 ? 's' : ''}" aria-pressed="false">★</button>`).join('')}</div>
+      <textarea name="texte" class="qz-in" rows="2" maxlength="300" placeholder="Comment se passent les cours ? (facultatif)"></textarea><button class="gros" type="submit">Publier mon avis</button></form>` : ''}
+    <div class="liens-mod"><button data-rep="${moiEleve ? 'liste' : 'mon-profil'}">← Retour</button></div>`);
+}
+
+/* ---------- Côté répétiteur ---------- */
+async function monProfilRep(){
+  menuActif = 'repetiteur';
+  panneau('Mon profil de répétiteur', '<p class="p-meta">Chargement…</p>');
+  const [{ data: r }, { data: dm }] = await Promise.all([
+    sb.from('repetiteurs').select('*').eq('profil_id', MOI).maybeSingle(),
+    sb.from('demandes_rep').select('*').eq('repetiteur_id', MOI).order('cree_le', { ascending: false }).limit(50)]);
+  const coche = (nom, liste, val, lab) => `<label class="chip-c"><input type="checkbox" name="${nom}" value="${esc(val)}" ${liste.includes(val) ? 'checked' : ''}> ${esc(lab || val)}</label>`;
+  const mats = r?.matieres || [], nivs = r?.niveaux || [];
+  panneau('Mon profil de répétiteur', `<p class="p-meta">Les élèves te trouvent par commune et par matière. Ils paient 1 000 FCFA à Toile pour te contacter ; <b>le cours se paie directement à toi</b>, au tarif que tu fixes. Ton numéro reste caché tant que tu n'as pas accepté une demande.</p>
+    ${(dm || []).length ? `<h4 style="margin:12px 0 4px">Demandes reçues</h4><div class="liste">${dm.map(d => ligne(`<span><b>${nomDe(d.eleve_id)}</b><small>${esc(d.matiere)}${d.classe ? ' · ' + esc(d.classe) : ''}</small></span>`,
+      `<span style="color:${ETAT_DEM[d.statut][1]}">${d.statut === 'envoyee' ? 'À répondre' : ETAT_DEM[d.statut][0]}</span>`, `data-rep="demande" data-id="${d.id}"`)).join('')}</div>` : ''}
+    ${r ? `<div class="recap" style="margin-top:10px"><div><span>Mise en vedette</span><b>${vedette(r) ? '★ jusqu\'au ' + new Date(r.vedette_jusqua).toLocaleDateString('fr-FR') : 'non'}</b></div></div>
+      <button class="gros" data-rep="vedette" style="background:var(--pan2);color:var(--or);margin-top:8px">★ ${vedette(r) ? 'Prolonger' : 'Être en vedette'} · 2 000 FCFA / 30 jours</button>` : ''}
+    <h4 style="margin:12px 0 4px">${r ? 'Modifier mon profil' : 'Créer mon profil'}</h4>
+    <form data-profil-rep>
+      <b>Matières (1 à 6)</b><div class="chips-c">${MATIERES_REP.concat(mats.filter(m => !MATIERES_REP.includes(m))).map(m => coche('mat', mats, m)).join('')}</div>
+      <b>Niveaux</b><div class="chips-c">${Object.entries(NIVEAUX).filter(([k]) => k !== 'autre').map(([k, v]) => coche('niv', nivs, k, v)).join('')}</div>
+      <input name="commune" class="qz-in" list="rep-communes" maxlength="40" minlength="2" required placeholder="Commune ou quartier (ex. Yopougon)" value="${esc(r?.commune || '')}">
+      <datalist id="rep-communes">${COMMUNES_REP.map(c => `<option value="${c}">`).join('')}</datalist>
+      <input name="ville" class="qz-in" maxlength="40" placeholder="Ville (ex. Abidjan)" value="${esc(r?.ville || 'Abidjan')}">
+      <label style="display:block;margin-top:10px"><b>Tarif par mois</b> (2 000 à 100 000 FCFA)</label>
+      <input name="tarif" class="qz-in" type="number" inputmode="numeric" min="2000" max="100000" step="500" required value="${r?.tarif_mois || 15000}">
+      <textarea name="presentation" class="qz-in" rows="3" maxlength="500" placeholder="Présente-toi : ton expérience, ta méthode, tes disponibilités. Pas de numéro ici.">${esc(r?.presentation || '')}</textarea>
+      <label class="chip-c" style="margin-top:8px"><input type="checkbox" name="actif" ${r?.actif === false ? '' : 'checked'}> Visible dans la liste (je prends des élèves)</label>
+      <button type="submit" class="gros">Enregistrer</button>
+    </form>
+    <div class="liens-mod"><button data-rep="liste">← Liste des répétiteurs</button></div>`);
+}
+async function enregistrerProfilRep(f){
+  const val = n => [...f.querySelectorAll(`input[name=${n}]:checked`)].map(i => i.value);
+  const mat = val('mat'), tarif = Number(f.elements.tarif.value);
+  if (mat.length < 1 || mat.length > 6) return toast(ERR_REP.MATIERES);
+  if (!(tarif >= 2000 && tarif <= 100000)) return toast(ERR_REP.TARIF);
+  const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
+  const { error } = await sb.rpc('enregistrer_repetiteur', { p_matieres: mat, p_niveaux: val('niv'), p_commune: f.elements.commune.value.trim(),
+    p_ville: f.elements.ville.value.trim(), p_tarif: tarif, p_presentation: f.elements.presentation.value.trim(), p_actif: f.elements.actif.checked });
+  btn.disabled = false;
+  if (error) return toast(phraseRep(error));
+  toast('Profil de répétiteur enregistré ✓'); monProfilRep();
+}
+
+document.addEventListener('click', async e => {
+  const n = e.target.closest('[data-note]');
+  if (n){ const z = n.parentElement, v = Number(n.dataset.note); z.dataset.v = v; z.querySelectorAll('[data-note]').forEach(b => b.setAttribute('aria-pressed', Number(b.dataset.note) <= v)); return; }
+  const b = e.target.closest('[data-rep]'); if (!b) return;
+  const a = b.dataset.rep, id = b.dataset.id;
+  if (a === 'liste') return panneauRep();
+  if (a === 'ouvrir') return ouvrirRep(id);
+  if (a === 'contacter') return formDemande();
+  if (a === 'demande') return ouvrirDemande(id);
+  if (a === 'payer') return payerDemande(id);
+  if (a === 'mon-profil') return monProfilRep();
+  if (a === 'vedette') return ouvrirPaiement({ type: 'vedette', montants: [2000], titre: '<span style="color:var(--or)">Être en vedette</span>',
+    desc: 'Ton profil passe en tête de la liste des répétiteurs pendant 30 jours.', recap: () => '<div><span>Mise en vedette</span><b>2 000 FCFA / 30 jours</b></div>',
+    apres: 'La mise en vedette démarre dès la validation.' });
+  if (a === 'annuler' || a === 'accepter' || a === 'refuser'){
+    if (a === 'refuser' && !confirm('Refuser cette demande ?')) return;
+    b.disabled = true;
+    const { error } = a === 'annuler' ? await sb.rpc('annuler_demande_rep', { p_id: id }) : await sb.rpc('repondre_demande_rep', { p_id: id, p_accepter: a === 'accepter' });
+    b.disabled = false;
+    if (error) return toast(phraseRep(error));
+    toast(a === 'accepter' ? 'Demande acceptée : les numéros sont débloqués.' : a === 'refuser' ? 'Demande refusée.' : 'Demande annulée.');
+    return a === 'annuler' ? panneauRep() : ouvrirDemande(id);
+  }
+});
+document.addEventListener('change', e => { const s = e.target.closest('[data-repf]'); if (s){ repFiltre[s.dataset.repf] = s.value; panneauRep(); } });
+document.addEventListener('submit', async e => {
+  const f = e.target;
+  if (f.matches('form[data-demande-rep]')){ e.preventDefault(); envoyerDemande(f); }
+  else if (f.matches('form[data-profil-rep]')){ e.preventDefault(); enregistrerProfilRep(f); }
+  else if (f.matches('form[data-avis-rep]')){ e.preventDefault();
+    const note = Number(f.querySelector('.cr-avis').dataset.v || 0); if (!note) return toast('Choisis de 1 à 5 étoiles.');
+    const { error } = await sb.rpc('noter_repetiteur', { p_rep: f.dataset.avisRep, p_note: note, p_texte: f.elements.texte.value.trim() });
+    if (error) return toast(phraseRep(error));
+    toast('Merci, ton avis est publié.'); f.remove(); }
+});
 
 /* =========================================================
    DÉFI DU JOUR : 5 questions par jour, une série de jours 🔥
@@ -2121,6 +2334,7 @@ async function actionMenu(k){
         <div class="liste">${tri.map(([e, n]) => ligne(`<span><b>${esc(e)}</b>${e === moi.etab ? '<small>Mon établissement</small>' : ''}</span>`, `${n} membre${n > 1 ? 's' : ''}`, `data-grp="${esc(e)}"`)).join('')}</div>`); break;
     }
     case 'messages': panneauMessages(); break;
+    case 'repetiteur': panneauRep(); break;
     case 'paiements': panneauPaiements(); break;
     case 'portefeuille': panneauPortefeuille(); break;
     case 'fiches': panneauCours(); break;
